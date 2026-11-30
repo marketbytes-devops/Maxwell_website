@@ -52,6 +52,10 @@ class CategoryUpdate(BaseModel):
     parent_id: int | None = None
 
 
+class CategoryMoveBrand(BaseModel):
+    target_brand_id: int
+
+
 class ProductSpecItem(BaseModel):
     key: str
     value: str
@@ -461,6 +465,68 @@ def update_category(category_id: int, payload: CategoryUpdate, _admin: dict = De
         )
 
     return {"success": True, "message": "Category updated"}
+
+
+@router.post("/categories/{category_id}/move-brand")
+def move_category_brand(
+    category_id: int,
+    payload: CategoryMoveBrand,
+    _admin: dict = Depends(get_current_admin),
+):
+    init_db()
+    engine = get_engine()
+    with engine.begin() as conn:
+        cat = conn.execute(
+            text("SELECT id, brand_id, parent_id, name, level FROM categories WHERE id = :id"),
+            {"id": category_id},
+        ).mappings().first()
+        if not cat:
+            raise HTTPException(status_code=404, detail="Category not found")
+
+        target_brand = conn.execute(
+            text("SELECT id, name FROM brands WHERE id = :id"),
+            {"id": payload.target_brand_id},
+        ).mappings().first()
+        if not target_brand:
+            raise HTTPException(status_code=400, detail="Target brand does not exist")
+
+        target_brand_id = target_brand["id"]
+        target_brand_name = target_brand["name"]
+
+        # Gather category and all descendant subcategory IDs
+        descendant_ids = get_descendant_category_ids(conn, category_id)
+        id_list_str = ",".join(str(cid) for cid in descendant_ids)
+
+        # Detach root if it had a parent under another brand
+        if cat["parent_id"]:
+            conn.execute(
+                text("UPDATE categories SET parent_id = NULL, level = 1 WHERE id = :id"),
+                {"id": category_id},
+            )
+
+        # Update all categories in this branch to target brand
+        cat_res = conn.execute(
+            text(f"UPDATE categories SET brand_id = :bid WHERE id IN ({id_list_str})"),
+            {"bid": target_brand_id},
+        )
+
+        # Update all products in these categories to target brand
+        prod_res = conn.execute(
+            text(f"""
+                UPDATE products 
+                SET brand_id = :bid, brand = :bname 
+                WHERE category_id IN ({id_list_str})
+            """),
+            {"bid": target_brand_id, "bname": target_brand_name},
+        )
+
+        return {
+            "success": True,
+            "message": f"Successfully moved '{cat['name']}' and its subcategories to {target_brand_name}",
+            "categories_moved": cat_res.rowcount,
+            "products_moved": prod_res.rowcount,
+            "target_brand": target_brand_name,
+        }
 
 
 @router.delete("/categories/{category_id}")

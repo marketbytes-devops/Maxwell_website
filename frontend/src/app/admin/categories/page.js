@@ -44,6 +44,11 @@ export default function CategoriesPage() {
   const [editName, setEditName] = useState("");
   const [editCapacity, setEditCapacity] = useState("");
 
+  // Move Brand Modal state
+  const [movingCategory, setMovingCategory] = useState(null);
+  const [targetMoveBrandId, setTargetMoveBrandId] = useState("");
+  const [movingBrandLoading, setMovingBrandLoading] = useState(false);
+
   const loadBrands = async () => {
     try {
       const res = await fetch("/api/admin/brands");
@@ -190,6 +195,43 @@ export default function CategoriesPage() {
       await loadCategories(selectedBrandId);
     } catch (err) {
       alert(err.message);
+    }
+  };
+
+  const handleOpenMoveBrand = (cat) => {
+    setMovingCategory(cat);
+    const availableBrands = brands.filter((b) => Number(b.id) !== Number(cat.brand_id));
+    if (availableBrands.length > 0) {
+      setTargetMoveBrandId(String(availableBrands[0].id));
+    } else {
+      setTargetMoveBrandId("");
+    }
+  };
+
+  const handleExecuteMoveBrand = async (e) => {
+    e.preventDefault();
+    if (!movingCategory || !targetMoveBrandId) return;
+
+    setMovingBrandLoading(true);
+    setError("");
+    setSuccessMsg("");
+    try {
+      const res = await fetch(`/api/admin/categories/${movingCategory.id}/move-brand`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target_brand_id: Number(targetMoveBrandId) }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || "Failed to move category");
+      }
+      setSuccessMsg(data.message || "Moved category successfully!");
+      setMovingCategory(null);
+      await loadCategories(selectedBrandId);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setMovingBrandLoading(false);
     }
   };
 
@@ -361,6 +403,14 @@ export default function CategoriesPage() {
                   className="text-xs text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded hover:bg-blue-50"
                 >
                   Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenMoveBrand(cat)}
+                  className="text-xs text-purple-600 hover:text-purple-800 font-medium px-2 py-1 rounded hover:bg-purple-50 flex items-center gap-1"
+                  title="Move this category, all its subcategories, and all its products to another brand"
+                >
+                  <span>⇄</span> Move Brand
                 </button>
                 <button
                   onClick={() => handleDelete(cat.id, cat.name)}
@@ -542,6 +592,99 @@ export default function CategoriesPage() {
           </div>
         )}
       </div>
+
+      {/* ========================================================= */}
+      {/* MOVE CATEGORY TO ANOTHER BRAND MODAL                      */}
+      {/* ========================================================= */}
+      {movingCategory && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={() => !movingBrandLoading && setMovingCategory(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl relative"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <h3 className="font-bold text-gray-900 text-base flex items-center gap-2">
+                <span className="text-purple-600">⇄</span> Move Category to Another Brand
+              </h3>
+              <button
+                type="button"
+                disabled={movingBrandLoading}
+                onClick={() => setMovingCategory(null)}
+                className="text-gray-400 hover:text-gray-600 text-sm font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleExecuteMoveBrand} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Category Selected
+                </label>
+                <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl text-sm font-semibold text-gray-800">
+                  {movingCategory.name}
+                  {movingCategory.product_count > 0 && (
+                    <span className="ml-2 text-xs font-normal text-gray-500">
+                      ({movingCategory.product_count} products)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Select Target Destination Brand <span className="text-red-500">*</span>
+                </label>
+                <select
+                  required
+                  value={targetMoveBrandId}
+                  onChange={(e) => setTargetMoveBrandId(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-purple-600"
+                >
+                  <option value="">-- Select Target Brand --</option>
+                  {brands
+                    .filter((b) => Number(b.id) !== Number(movingCategory.brand_id))
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="p-3 bg-purple-50 border border-purple-200 rounded-xl text-xs text-purple-900 leading-relaxed">
+                ℹ️ <strong>What will happen:</strong>
+                <ul className="list-disc list-inside mt-1 space-y-0.5 text-[11px] text-purple-800">
+                  <li>This category and all of its subcategories will be moved under the target brand.</li>
+                  <li>All products currently inside these categories will have their brand updated automatically.</li>
+                  <li>Images, specifications, and prices remain completely safe and untouched.</li>
+                </ul>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={movingBrandLoading}
+                  onClick={() => setMovingCategory(null)}
+                  className="px-4 py-2 text-xs font-semibold text-gray-600 hover:text-gray-800 bg-gray-100 hover:bg-gray-200 rounded-xl transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={movingBrandLoading || !targetMoveBrandId}
+                  className="px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 active:scale-95 disabled:opacity-50 rounded-xl shadow-xs transition flex items-center gap-1.5"
+                >
+                  {movingBrandLoading ? "Moving Category..." : "Confirm & Move Category"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
