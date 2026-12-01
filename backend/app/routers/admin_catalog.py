@@ -347,7 +347,7 @@ def create_category(payload: CategoryCreate, _admin: dict = Depends(get_current_
                 raise HTTPException(status_code=400, detail="Parent category does not exist")
             if parent["brand_id"] != payload.brand_id:
                 raise HTTPException(status_code=400, detail="Parent category belongs to a different brand")
-            level = min(parent["level"] + 1, 5)
+            level = parent["level"] + 1
 
         base_slug = slugify(name)
         slug = base_slug
@@ -422,16 +422,24 @@ def update_category(category_id: int, payload: CategoryUpdate, _admin: dict = De
         new_parent_id = payload.parent_id if payload.parent_id is not None else cat["parent_id"]
 
         level = cat["level"]
-        if new_parent_id is not None and new_parent_id != cat["parent_id"]:
-            if new_parent_id == category_id:
-                raise HTTPException(status_code=400, detail="Category cannot be its own parent")
-            parent = conn.execute(
-                text("SELECT id, level, brand_id FROM categories WHERE id = :id"),
-                {"id": new_parent_id},
-            ).mappings().first()
-            if not parent:
-                raise HTTPException(status_code=400, detail="New parent category does not exist")
-            level = parent["level"] + 1
+        if new_parent_id != cat["parent_id"]:
+            if new_parent_id is None:
+                level = 1
+            else:
+                if new_parent_id == category_id:
+                    raise HTTPException(status_code=400, detail="Category cannot be its own parent")
+                descendants = get_descendant_category_ids(conn, category_id)
+                if new_parent_id in descendants:
+                    raise HTTPException(status_code=400, detail="Category cannot be moved under its own subcategory")
+                parent = conn.execute(
+                    text("SELECT id, level, brand_id FROM categories WHERE id = :id"),
+                    {"id": new_parent_id},
+                ).mappings().first()
+                if not parent:
+                    raise HTTPException(status_code=400, detail="New parent category does not exist")
+                level = parent["level"] + 1
+
+        level_delta = level - cat["level"]
 
         slug = slugify(name)
         conn.execute(
@@ -459,6 +467,14 @@ def update_category(category_id: int, payload: CategoryUpdate, _admin: dict = De
                 "sort_order": payload.sort_order,
             },
         )
+        if level_delta != 0:
+            descendant_ids = [cid for cid in get_descendant_category_ids(conn, category_id) if cid != category_id]
+            if descendant_ids:
+                id_list_str = ",".join(str(cid) for cid in descendant_ids)
+                conn.execute(
+                    text(f"UPDATE categories SET level = GREATEST(1, level + :delta) WHERE id IN ({id_list_str})"),
+                    {"delta": level_delta},
+                )
         conn.execute(
             text("UPDATE products SET category_name = :name WHERE category_id = :id"),
             {"name": name, "id": category_id},

@@ -272,26 +272,29 @@ export default function ProductsPage() {
     );
   };
 
-  // Recursive Category Item Renderer (inside selected brand)
+  // Recursive Category Item Renderer (inside selected brand, supports unlimited depth)
   const renderCategoryNode = (cat, depth = 0) => {
     const isSelected = activeCategoryId === cat.id;
     const hasChildren = cat.children && cat.children.length > 0;
     const isExpanded = !!expandedCategories[cat.id];
 
     return (
-      <li key={cat.id} className="border-b border-gray-100/60 pb-2 last:border-b-0">
+      <li key={cat.id} className="border-b border-gray-100/60 pb-1.5 last:border-b-0">
         <div
           onClick={(e) => {
             e.stopPropagation();
-            setActiveCategoryId((prev) => (prev === cat.id ? null : cat.id));
+            const willSelect = activeCategoryId !== cat.id;
+            setActiveCategoryId(willSelect ? cat.id : null);
+            if (hasChildren && willSelect) {
+              setExpandedCategories((prev) => ({ ...prev, [cat.id]: true }));
+            }
           }}
-          className={`w-full flex items-center justify-between text-left group cursor-pointer transition-colors py-1 ${
-            depth > 0 ? "pl-" + Math.min(depth * 3, 6) : ""
-          }`}
+          style={depth > 0 ? { paddingLeft: `${Math.min(depth * 8, 24)}px` } : undefined}
+          className="w-full flex items-center justify-between text-left group cursor-pointer transition-colors py-1"
         >
           <span
-            className={`capitalize transition-colors leading-[120%] flex items-center gap-1.5 ${
-              depth === 0 ? "text-[16px]" : "text-[14px]"
+            className={`capitalize transition-colors leading-[125%] flex items-center gap-1.5 ${
+              depth === 0 ? "text-[15px]" : depth === 1 ? "text-[14px]" : "text-[13px]"
             } ${
               isSelected
                 ? "text-[#04940B] font-semibold"
@@ -299,15 +302,15 @@ export default function ProductsPage() {
             }`}
             style={{ fontFamily: "'Roboto', sans-serif" }}
           >
-            {depth > 0 && <span className="text-gray-300 font-mono text-xs">↳</span>}
-            {cat.name}
+            {depth > 0 && <span className="text-gray-300 font-mono text-xs flex-shrink-0">↳</span>}
+            <span>{cat.name}</span>
           </span>
 
           {hasChildren && (
             <button
               type="button"
               onClick={(e) => toggleSubcategoryExpand(cat.id, e)}
-              className="p-1 text-gray-400 hover:text-[#04940B] transition-transform"
+              className="p-1 text-gray-400 hover:text-[#04940B] transition-transform flex-shrink-0"
               aria-label="Toggle subcategory"
             >
               <svg
@@ -327,9 +330,9 @@ export default function ProductsPage() {
           )}
         </div>
 
-        {/* Subcategories (Level 2 & 3) */}
+        {/* Subcategories (Level 2, 3, 4+) */}
         {hasChildren && isExpanded && (
-          <ul className="mt-1 space-y-1 pl-2 border-l border-gray-200/80 ml-2">
+          <ul className="mt-1 space-y-1 pl-2 border-l border-gray-200/80 ml-1.5">
             {cat.children.map((child) => renderCategoryNode(child, depth + 1))}
           </ul>
         )}

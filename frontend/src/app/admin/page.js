@@ -384,7 +384,7 @@ export default function AdminDashboardPage() {
                 </option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {c.full_path || c.name}
                   </option>
                 ))}
               </select>

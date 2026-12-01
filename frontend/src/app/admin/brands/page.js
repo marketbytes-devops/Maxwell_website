@@ -242,7 +242,7 @@ export default function BrandsPage() {
                         href={`/admin/categories?brandId=${b.id}`}
                         className="text-xs bg-gray-100 hover:bg-gray-200 text-gray-800 font-medium px-3 py-1.5 rounded-lg transition"
                       >
-                        Manage Categories →
+                        Categories &amp; Subcategories →
                       </Link>
 
                       {(!b.category_count || b.category_count === 0) && (

@@ -143,10 +143,13 @@ export default function CategoriesPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || data.error || "Failed to add subcategory");
 
+      const parentId = addingSubUnder.id;
+      const parentName = addingSubUnder.name;
       setAddingSubUnder(null);
       setSubName("");
       setSubCapacityNote("");
-      setSuccessMsg(`Subcategory added under ${addingSubUnder.name}!`);
+      setExpandedCategoryIds((prev) => ({ ...prev, [parentId]: true }));
+      setSuccessMsg(`Subcategory added under ${parentName}!`);
       setTimeout(() => setSuccessMsg(""), 3500);
       await loadCategories(selectedBrandId);
     } catch (err) {
@@ -259,7 +262,7 @@ export default function CategoriesPage() {
   const renderCategoryNode = (cat, depth = 1) => {
     const isLevel1 = depth === 1;
     const isLevel2 = depth === 2;
-    const isLevel3 = depth >= 3;
+    const isLevel3 = depth === 3;
     const hasChildren = cat.children && cat.children.length > 0;
     const isExpanded = !!expandedCategoryIds[cat.id];
 
@@ -267,19 +270,27 @@ export default function CategoriesPage() {
       ? "Level 1: Main Category"
       : isLevel2
       ? "Level 2: Subcategory"
-      : "Level 3: Sub-subcategory";
+      : isLevel3
+      ? "Level 3: Sub-subcategory"
+      : `Level ${depth}: Subcategory`;
 
     const badgeColor = isLevel1
       ? "bg-emerald-50 text-[#04940B] border-emerald-200"
       : isLevel2
       ? "bg-blue-50 text-blue-700 border-blue-200"
-      : "bg-purple-50 text-purple-700 border-purple-200";
+      : isLevel3
+      ? "bg-purple-50 text-purple-700 border-purple-200"
+      : "bg-amber-50 text-amber-700 border-amber-200";
 
-    const indentClass = isLevel1
-      ? "pl-4 sm:pl-6 bg-white"
+    const rowBgClass = isLevel1
+      ? "bg-white"
       : isLevel2
-      ? "pl-8 sm:pl-12 bg-gray-50/50"
-      : "pl-12 sm:pl-18 bg-gray-100/60";
+      ? "bg-gray-50/50"
+      : isLevel3
+      ? "bg-gray-100/50"
+      : "bg-gray-100/80";
+
+    const indentPx = 16 + (depth - 1) * 24;
 
     return (
       <div key={cat.id} className="border-b border-gray-100 last:border-b-0">
@@ -289,7 +300,8 @@ export default function CategoriesPage() {
               toggleCategoryExpand(cat.id);
             }
           }}
-          className={`py-3.5 pr-4 sm:pr-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${indentClass} ${
+          style={{ paddingLeft: `${indentPx}px` }}
+          className={`py-3.5 pr-4 sm:pr-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${rowBgClass} ${
             hasChildren ? "cursor-pointer hover:bg-gray-50/80 transition-colors" : ""
           }`}
         >
@@ -386,18 +398,16 @@ export default function CategoriesPage() {
                 onClick={(e) => e.stopPropagation()}
                 className="flex items-center gap-2 flex-wrap"
               >
-                {depth < 3 && (
-                  <button
-                    onClick={() => {
-                      setAddingSubUnder(cat);
-                      setSubName("");
-                      setSubCapacityNote("");
-                    }}
-                    className="text-xs bg-[#04940B]/10 hover:bg-[#04940B]/20 text-[#04940B] font-semibold px-2.5 py-1 rounded-md transition"
-                  >
-                    + Add Subcategory
-                  </button>
-                )}
+                <button
+                  onClick={() => {
+                    setAddingSubUnder(cat);
+                    setSubName("");
+                    setSubCapacityNote("");
+                  }}
+                  className="text-xs bg-[#04940B]/10 hover:bg-[#04940B]/20 text-[#04940B] font-semibold px-2.5 py-1 rounded-md transition"
+                >
+                  + Add Subcategory
+                </button>
                 <button
                   onClick={() => handleStartEdit(cat)}
                   className="text-xs text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded hover:bg-blue-50"
@@ -422,6 +432,52 @@ export default function CategoriesPage() {
             </>
           )}
         </div>
+
+        {/* Inline Add Subcategory Form right below this row */}
+        {addingSubUnder?.id === cat.id && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ paddingLeft: `${indentPx + 16}px` }}
+            className="py-3.5 pr-4 sm:pr-6 bg-blue-50/70 border-t border-blue-100 space-y-2.5"
+          >
+            <div className="flex items-center justify-between">
+              <h4 className="font-semibold text-blue-900 text-xs sm:text-sm">
+                Add Subcategory under: <span className="underline">{cat.full_path || cat.name}</span>
+              </h4>
+              <button
+                type="button"
+                onClick={() => setAddingSubUnder(null)}
+                className="text-xs text-gray-500 hover:text-gray-800 font-medium"
+              >
+                ✕ Close
+              </button>
+            </div>
+            <form onSubmit={handleAddSubcategory} className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                required
+                placeholder="Subcategory Name (e.g. Evaporators, Glass Top, Single Door)..."
+                value={subName}
+                onChange={(e) => setSubName(e.target.value)}
+                className="flex-1 px-3.5 py-2 bg-white border border-blue-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                autoFocus
+              />
+              <input
+                type="text"
+                placeholder="Capacity / Spec Note (optional)..."
+                value={subCapacityNote}
+                onChange={(e) => setSubCapacityNote(e.target.value)}
+                className="w-full sm:w-52 px-3.5 py-2 bg-white border border-blue-200 rounded-xl text-xs"
+              />
+              <button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-5 py-2 rounded-xl text-xs sm:text-sm transition whitespace-nowrap"
+              >
+                Save Subcategory
+              </button>
+            </form>
+          </div>
+        )}
 
         {/* Children Subcategories: only rendered when expanded/clicked */}
         {hasChildren && isExpanded && (
@@ -521,47 +577,6 @@ export default function CategoriesPage() {
           </button>
         </form>
       </div>
-
-      {/* Quick Add Subcategory Modal / Drawer */}
-      {addingSubUnder && (
-        <div className="p-5 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="font-semibold text-blue-900 text-sm">
-              Add Subcategory under: <span className="underline">{addingSubUnder.name}</span>
-            </h4>
-            <button
-              onClick={() => setAddingSubUnder(null)}
-              className="text-xs text-gray-500 hover:text-gray-800"
-            >
-              ✕ Close
-            </button>
-          </div>
-          <form onSubmit={handleAddSubcategory} className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              required
-              placeholder="Subcategory Name (e.g. Glass Top, Solid Top, Single Door)..."
-              value={subName}
-              onChange={(e) => setSubName(e.target.value)}
-              className="flex-1 px-4 py-2 bg-white border border-blue-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-              autoFocus
-            />
-            <input
-              type="text"
-              placeholder="Capacity / Spec Note (optional)..."
-              value={subCapacityNote}
-              onChange={(e) => setSubCapacityNote(e.target.value)}
-              className="w-full sm:w-56 px-4 py-2 bg-white border border-blue-200 rounded-xl text-xs"
-            />
-            <button
-              type="submit"
-              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2 rounded-xl text-sm transition"
-            >
-              Save Subcategory
-            </button>
-          </form>
-        </div>
-      )}
 
       {/* Categories Tree Card */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">

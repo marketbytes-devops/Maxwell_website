@@ -22,9 +22,7 @@ export default function EditProductPage() {
 
   // Cascading Brand & Category selection
   const [selectedBrandId, setSelectedBrandId] = useState("");
-  const [selectedLevel1Id, setSelectedLevel1Id] = useState("");
-  const [selectedLevel2Id, setSelectedLevel2Id] = useState("");
-  const [selectedLevel3Id, setSelectedLevel3Id] = useState("");
+  const [selectedCategoryPath, setSelectedCategoryPath] = useState([]); // Dynamic [lvl1Id, lvl2Id, lvl3Id, ...]
 
   // Product Basic Info
   const [modelNo, setModelNo] = useState("");
@@ -108,13 +106,14 @@ export default function EditProductPage() {
             const tree = cData.categories || [];
             setCategoriesTree(tree);
 
-            // Assign level IDs from breadcrumb
+            // Assign full dynamic level path from breadcrumb
             const bc = prod.breadcrumb || [];
-            if (bc.length >= 1) setSelectedLevel1Id(String(bc[0].id));
-            if (bc.length >= 2) setSelectedLevel2Id(String(bc[1].id));
-            if (bc.length >= 3) setSelectedLevel3Id(String(bc[2].id));
-            if (bc.length === 0 && prod.category_id) {
-              setSelectedLevel1Id(String(prod.category_id));
+            if (bc.length > 0) {
+              setSelectedCategoryPath(bc.map((item) => String(item.id)));
+            } else if (prod.category_id) {
+              setSelectedCategoryPath([String(prod.category_id)]);
+            } else {
+              setSelectedCategoryPath([]);
             }
           }
         }
@@ -131,9 +130,7 @@ export default function EditProductPage() {
   // When selectedBrandId changes manually
   const handleBrandChange = async (newBrandId) => {
     setSelectedBrandId(newBrandId);
-    setSelectedLevel1Id("");
-    setSelectedLevel2Id("");
-    setSelectedLevel3Id("");
+    setSelectedCategoryPath([]);
     if (!newBrandId) {
       setCategoriesTree([]);
       return;
@@ -144,61 +141,66 @@ export default function EditProductPage() {
         const data = await res.json();
         const tree = data.categories || [];
         setCategoriesTree(tree);
-        if (tree.length > 0) setSelectedLevel1Id(String(tree[0].id));
+        if (tree.length > 0) setSelectedCategoryPath([String(tree[0].id)]);
       }
     } catch (err) {
       console.error(err);
     }
   };
 
-  // Derived category levels
-  const level1Category = useMemo(() => {
-    return categoriesTree.find((c) => String(c.id) === String(selectedLevel1Id)) || null;
-  }, [categoriesTree, selectedLevel1Id]);
+  // Dynamic cascading category levels (supports Level 1, 2, 3, 4, 5+)
+  const categoryLevels = useMemo(() => {
+    const levels = [];
+    let currentOptions = categoriesTree;
+    let levelIdx = 0;
 
-  const level2Options = useMemo(() => {
-    return level1Category?.children || [];
-  }, [level1Category]);
+    while (currentOptions && currentOptions.length > 0) {
+      const selectedId = selectedCategoryPath[levelIdx] || "";
+      const selectedNode =
+        currentOptions.find((c) => String(c.id) === String(selectedId)) || null;
 
-  const level2Category = useMemo(() => {
-    return level2Options.find((c) => String(c.id) === String(selectedLevel2Id)) || null;
-  }, [level2Options, selectedLevel2Id]);
+      levels.push({
+        level: levelIdx + 1,
+        options: currentOptions,
+        selectedId,
+        selectedNode,
+      });
 
-  const level3Options = useMemo(() => {
-    return level2Category?.children || [];
-  }, [level2Category]);
+      if (!selectedNode || !selectedNode.children || selectedNode.children.length === 0) {
+        break;
+      }
+      currentOptions = selectedNode.children;
+      levelIdx += 1;
+    }
 
-  const handleLevel1Change = (val) => {
-    setSelectedLevel1Id(val);
-    setSelectedLevel2Id("");
-    setSelectedLevel3Id("");
-  };
+    return levels;
+  }, [categoriesTree, selectedCategoryPath]);
 
-  const handleLevel2Change = (val) => {
-    setSelectedLevel2Id(val);
-    setSelectedLevel3Id("");
+  const handleCategoryLevelChange = (levelIdx, val) => {
+    setSelectedCategoryPath((prev) => {
+      const next = prev.slice(0, levelIdx);
+      if (val) next.push(val);
+      return next;
+    });
   };
 
   const activeSelectedCategory = useMemo(() => {
-    if (selectedLevel3Id) {
-      return level3Options.find((c) => String(c.id) === String(selectedLevel3Id)) || null;
+    for (let i = categoryLevels.length - 1; i >= 0; i--) {
+      if (categoryLevels[i].selectedNode) {
+        return categoryLevels[i].selectedNode;
+      }
     }
-    if (selectedLevel2Id) {
-      return level2Category;
-    }
-    return level1Category;
-  }, [selectedLevel3Id, level3Options, selectedLevel2Id, level2Category, level1Category]);
+    return null;
+  }, [categoryLevels]);
 
   const categoryPathPreview = useMemo(() => {
     const brandObj = brands.find((b) => String(b.id) === String(selectedBrandId));
     const parts = [
       brandObj?.name,
-      level1Category?.name,
-      level2Category?.name,
-      selectedLevel3Id ? level3Options.find((c) => String(c.id) === String(selectedLevel3Id))?.name : null,
+      ...categoryLevels.map((lvl) => lvl.selectedNode?.name).filter(Boolean),
     ];
     return parts.filter(Boolean).join(" > ");
-  }, [brands, selectedBrandId, level1Category, level2Category, selectedLevel3Id, level3Options]);
+  }, [brands, selectedBrandId, categoryLevels]);
 
   // PC Image Upload Handler
   const handleFileUpload = async (e) => {
@@ -446,70 +448,56 @@ export default function EditProductPage() {
               </select>
             </div>
 
-            {/* Level 1: Main Category */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                Main Category (Level 1) <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={selectedLevel1Id}
-                onChange={(e) => handleLevel1Change(e.target.value)}
-                required
-                disabled={categoriesTree.length === 0}
-                className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#04940B] disabled:opacity-50"
-              >
-                {categoriesTree.length === 0 ? (
+            {/* Dynamic Category Levels (Level 1, 2, 3, 4+) */}
+            {categoryLevels.length === 0 ? (
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                  Main Category (Level 1) <span className="text-red-500">*</span>
+                </label>
+                <select
+                  disabled
+                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm opacity-50"
+                >
                   <option value="">No categories under this brand</option>
-                ) : (
-                  categoriesTree.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.children?.length ? `(${c.children.length} subcategories)` : ""}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            {/* Level 2: Subcategory */}
-            {level2Options.length > 0 && (
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  Subcategory (Level 2)
-                </label>
-                <select
-                  value={selectedLevel2Id}
-                  onChange={(e) => handleLevel2Change(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#04940B]"
-                >
-                  <option value="">-- Optional: Select Subcategory --</option>
-                  {level2Options.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.children?.length ? `(${c.children.length} sub-subcategories)` : ""}
-                    </option>
-                  ))}
                 </select>
               </div>
-            )}
+            ) : (
+              categoryLevels.map((lvlObj, idx) => {
+                const isMain = idx === 0;
+                const labelText = isMain
+                  ? "Main Category (Level 1)"
+                  : idx === 1
+                  ? "Subcategory (Level 2)"
+                  : idx === 2
+                  ? "Sub-subcategory (Level 3)"
+                  : `Subcategory (Level ${lvlObj.level})`;
 
-            {/* Level 3: Sub-subcategory */}
-            {level3Options.length > 0 && (
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                  Sub-subcategory (Level 3)
-                </label>
-                <select
-                  value={selectedLevel3Id}
-                  onChange={(e) => setSelectedLevel3Id(e.target.value)}
-                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#04940B]"
-                >
-                  <option value="">-- Optional: Select Sub-subcategory --</option>
-                  {level3Options.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                return (
+                  <div key={`cat-lvl-${lvlObj.level}`}>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                      {labelText} {isMain && <span className="text-red-500">*</span>}
+                    </label>
+                    <select
+                      value={lvlObj.selectedId}
+                      onChange={(e) => handleCategoryLevelChange(idx, e.target.value)}
+                      required={isMain}
+                      className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#04940B]"
+                    >
+                      {!isMain && (
+                        <option value="">-- Optional: Select {labelText} --</option>
+                      )}
+                      {lvlObj.options.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}{" "}
+                          {c.children?.length
+                            ? `(${c.children.length} ${c.children.length === 1 ? "subcategory" : "subcategories"})`
+                            : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              })
             )}
           </div>
         </div>
