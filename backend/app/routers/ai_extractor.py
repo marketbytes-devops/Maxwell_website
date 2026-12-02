@@ -15,6 +15,33 @@ from app.config import ROOT_DIR
 
 logger = logging.getLogger("maxsel.ai_extractor")
 
+_LAST_WORKING_MODEL: str | None = None
+
+
+def _discover_active_flash_models(client, exclude: set[str]) -> list[str]:
+    """Query Gemini API for active generateContent flash/vision models if static candidates fail."""
+    found: list[str] = []
+    try:
+        for m in client.models.list():
+            name = (getattr(m, "name", "") or "").replace("models/", "")
+            actions = getattr(m, "supported_actions", None) or []
+            lower = name.lower()
+            if (
+                not name
+                or name in exclude
+                or "gemini" not in lower
+                or any(skip in lower for skip in ("embedding", "imagen", "veo", "tts", "aqa", "robotics", "audio"))
+            ):
+                continue
+            if actions and "generateContent" not in actions:
+                continue
+            if "flash" in lower:
+                found.append(name)
+        found.sort(reverse=True)
+    except Exception as exc:
+        logger.warning("Failed to list Gemini models dynamically: %s", exc)
+    return found[:4]
+
 router = APIRouter(prefix="/api/admin", tags=["admin-ai-extractor"])
 
 EXTRACTION_SYSTEM_PROMPT = """You are an expert commercial kitchen, bakery, refrigeration, and foodservice equipment catalog specialist.
@@ -192,51 +219,73 @@ async def extract_specs_from_image(
         image_part = types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg")
         gen_config = types.GenerateContentConfig(response_mime_type="application/json")
 
-        # Call Gemini multimodal models (valid, fast production models first)
-        candidate_models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+        # Put latest recommended Gemini model first, remembering the last working one to avoid wasted 404 hops
+        base_models = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash"]
+        candidate_models = (
+            [_LAST_WORKING_MODEL] + [m for m in base_models if m != _LAST_WORKING_MODEL]
+            if _LAST_WORKING_MODEL
+            else base_models
+        )
+
+        def _try_model(m_name: str):
+            err = None
+            for attempt in range(2):
+                t0 = time.perf_counter()
+                try:
+                    logger.info(
+                        "extract-specs calling model=%s attempt=%d img=%dx%d jpeg_kb=%.1f",
+                        m_name,
+                        attempt + 1,
+                        image.width,
+                        image.height,
+                        len(jpeg_bytes) / 1024.0,
+                    )
+                    resp = client.models.generate_content(
+                        model=m_name,
+                        contents=[image_part, EXTRACTION_SYSTEM_PROMPT],
+                        config=gen_config,
+                    )
+                    if resp and resp.text:
+                        logger.info(
+                            "extract-specs success model=%s elapsed=%.2fs chars=%d",
+                            m_name,
+                            time.perf_counter() - t0,
+                            len(resp.text),
+                        )
+                        return resp, None
+                except Exception as exc:
+                    err = exc
+                    err_str = str(exc)
+                    logger.warning(
+                        "extract-specs failed model=%s attempt=%d elapsed=%.2fs err=%s",
+                        m_name,
+                        attempt + 1,
+                        time.perf_counter() - t0,
+                        err_str,
+                    )
+                    if ("429" in err_str or "503" in err_str or "UNAVAILABLE" in err_str) and attempt == 0:
+                        time.sleep(1.0)
+                        continue
+                    break
+            return None, err
 
         def _call_gemini_sync():
-            resp = None
+            global _LAST_WORKING_MODEL
             err = None
             for m_name in candidate_models:
-                for attempt in range(2):
-                    t0 = time.perf_counter()
-                    try:
-                        logger.info(
-                            "extract-specs calling model=%s attempt=%d img=%dx%d jpeg_kb=%.1f",
-                            m_name,
-                            attempt + 1,
-                            image.width,
-                            image.height,
-                            len(jpeg_bytes) / 1024.0,
-                        )
-                        resp = client.models.generate_content(
-                            model=m_name,
-                            contents=[image_part, EXTRACTION_SYSTEM_PROMPT],
-                            config=gen_config,
-                        )
-                        if resp and resp.text:
-                            logger.info(
-                                "extract-specs success model=%s elapsed=%.2fs chars=%d",
-                                m_name,
-                                time.perf_counter() - t0,
-                                len(resp.text),
-                            )
-                            return resp, None
-                    except Exception as exc:
-                        err = exc
-                        err_str = str(exc)
-                        logger.warning(
-                            "extract-specs failed model=%s attempt=%d elapsed=%.2fs err=%s",
-                            m_name,
-                            attempt + 1,
-                            time.perf_counter() - t0,
-                            err_str,
-                        )
-                        if ("429" in err_str or "503" in err_str or "UNAVAILABLE" in err_str) and attempt == 0:
-                            time.sleep(1.0)
-                            continue
-                        break
+                resp, err = _try_model(m_name)
+                if resp and resp.text:
+                    _LAST_WORKING_MODEL = m_name
+                    return resp, None
+
+            # Dynamic fallback: discover active Flash models directly from Gemini API
+            discovered = _discover_active_flash_models(client, set(candidate_models))
+            for m_name in discovered:
+                resp, err = _try_model(m_name)
+                if resp and resp.text:
+                    _LAST_WORKING_MODEL = m_name
+                    return resp, None
+
             return None, err
 
         response, last_err = await run_in_threadpool(_call_gemini_sync)
