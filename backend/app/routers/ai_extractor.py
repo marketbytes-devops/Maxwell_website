@@ -1,9 +1,11 @@
+import hashlib
 import io
 import json
 import logging
 import os
 import re
 import time
+from collections import OrderedDict
 from typing import Any
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel
@@ -16,6 +18,52 @@ from app.config import ROOT_DIR
 logger = logging.getLogger("maxsel.ai_extractor")
 
 _LAST_WORKING_MODEL: str | None = None
+_EXTRACTION_CACHE: OrderedDict[str, dict] = OrderedDict()
+_MAX_CACHE_ITEMS = 60
+
+
+def _parse_key_list(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    parts = re.split(r"[\s,;]+", raw.strip())
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _get_active_gemini_keys(header_key: str | None = None, form_key: str | None = None) -> list[str]:
+    keys: list[str] = []
+
+    def _add_raw(val: str | None):
+        for k in _parse_key_list(val):
+            if k not in keys:
+                keys.append(k)
+
+    # 1. Header or form keys first (per-user browser key or explicit input)
+    _add_raw(header_key)
+    _add_raw(form_key)
+
+    # 2. Environment variables (supports comma-separated pool: GEMINI_API_KEY=k1,k2,k3)
+    _add_raw(os.getenv("GEMINI_API_KEY"))
+    _add_raw(os.getenv("GOOGLE_API_KEY"))
+
+    # 3. .env.local in workspace root
+    env_local_path = ROOT_DIR / ".env.local"
+    if env_local_path.exists():
+        try:
+            content = env_local_path.read_text(encoding="utf-8")
+            for line in content.splitlines():
+                line = line.strip()
+                if line.startswith("GEMINI_API_KEY=") or line.startswith("GOOGLE_API_KEY="):
+                    k = line.split("=", 1)[1].strip().strip('"').strip("'")
+                    _add_raw(k)
+        except Exception:
+            pass
+
+    return keys
+
+
+def _get_active_gemini_key(header_key: str | None = None, form_key: str | None = None) -> str:
+    keys = _get_active_gemini_keys(header_key=header_key, form_key=form_key)
+    return keys[0] if keys else ""
 
 
 def _discover_active_flash_models(client, exclude: set[str]) -> list[str]:
@@ -89,34 +137,6 @@ Extraction Guidelines:
 """
 
 
-def _get_active_gemini_key(header_key: str | None = None, form_key: str | None = None) -> str:
-    # 1. Header or form key
-    key = (header_key or form_key or "").strip()
-    if key:
-        return key
-
-    # 2. Environment variables
-    env_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
-    if env_key.strip():
-        return env_key.strip()
-
-    # 3. Check .env.local in workspace root
-    env_local_path = ROOT_DIR / ".env.local"
-    if env_local_path.exists():
-        try:
-            content = env_local_path.read_text(encoding="utf-8")
-            for line in content.splitlines():
-                line = line.strip()
-                if line.startswith("GEMINI_API_KEY=") or line.startswith("GOOGLE_API_KEY="):
-                    k = line.split("=", 1)[1].strip().strip('"').strip("'")
-                    if k:
-                        return k
-        except Exception:
-            pass
-
-    return ""
-
-
 def _save_key_to_local_env(key: str) -> None:
     env_local_path = ROOT_DIR / ".env.local"
     try:
@@ -137,10 +157,12 @@ def _save_key_to_local_env(key: str) -> None:
 
 @router.get("/ai-status")
 def get_ai_status(current_user: dict = Depends(get_current_admin)):
-    key = _get_active_gemini_key()
+    keys = _get_active_gemini_keys()
+    key = keys[0] if keys else ""
     return {
         "configured": bool(key),
         "has_key": bool(key),
+        "key_count": len(keys),
         "key_preview": f"{key[:4]}...{key[-4:]}" if len(key) >= 8 else None,
     }
 
@@ -165,9 +187,9 @@ async def extract_specs_from_image(
     x_gemini_key: str | None = Header(None, alias="X-Gemini-Key"),
     current_user: dict = Depends(get_current_admin),
 ):
-    api_key = _get_active_gemini_key(header_key=x_gemini_key, form_key=gemini_key)
+    api_keys = _get_active_gemini_keys(header_key=x_gemini_key, form_key=gemini_key)
 
-    if not api_key:
+    if not api_keys:
         return {
             "success": False,
             "requires_key": True,
@@ -199,10 +221,23 @@ async def extract_specs_from_image(
             image.thumbnail((MAX_DIM, MAX_DIM), Image.Resampling.LANCZOS)
 
         jpeg_buf = io.BytesIO()
-        image.save(jpeg_buf, format="JPEG", quality=88, optimize=True)
+        image.save(jpeg_buf, format="JPEG", quality=85, optimize=True)
         jpeg_bytes = jpeg_buf.getvalue()
     except Exception as e:
         return {"success": False, "error": f"Invalid image format: {e}"}
+
+    # Return cached extraction immediately if the same image was scanned recently
+    img_hash = hashlib.sha256(jpeg_bytes).hexdigest()
+    cached_payload = _EXTRACTION_CACHE.get(img_hash)
+    if cached_payload:
+        logger.info("extract-specs cache hit hash=%s", img_hash[:12])
+        _EXTRACTION_CACHE.move_to_end(img_hash)
+        return {
+            "success": True,
+            "cached": True,
+            "data": cached_payload,
+            **cached_payload,
+        }
 
     raw_text = ""
     try:
@@ -215,10 +250,6 @@ async def extract_specs_from_image(
                 "error": "The google-genai library is not installed in the backend environment. Please run: docker compose up -d --build backend",
             }
 
-        client = genai.Client(
-            api_key=api_key,
-            http_options=types.HttpOptions(timeout=20000),
-        )
         image_part = types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg")
         gen_config = types.GenerateContentConfig(response_mime_type="application/json")
 
@@ -230,13 +261,21 @@ async def extract_specs_from_image(
             else base_models
         )
 
-        def _try_model(m_name: str):
+        def _is_transient_err(err_str: str) -> bool:
+            lower = err_str.lower()
+            return any(
+                token in lower
+                for token in ("429", "503", "504", "unavailable", "deadline_exceeded", "timed out", "timeout")
+            )
+
+        def _try_model(client, key_idx: int, m_name: str):
             err = None
             for attempt in range(2):
                 t0 = time.perf_counter()
                 try:
                     logger.info(
-                        "extract-specs calling model=%s attempt=%d img=%dx%d jpeg_kb=%.1f",
+                        "extract-specs calling key#%d model=%s attempt=%d img=%dx%d jpeg_kb=%.1f",
+                        key_idx + 1,
                         m_name,
                         attempt + 1,
                         image.width,
@@ -250,7 +289,8 @@ async def extract_specs_from_image(
                     )
                     if resp and resp.text:
                         logger.info(
-                            "extract-specs success model=%s elapsed=%.2fs chars=%d",
+                            "extract-specs success key#%d model=%s elapsed=%.2fs chars=%d",
+                            key_idx + 1,
                             m_name,
                             time.perf_counter() - t0,
                             len(resp.text),
@@ -260,13 +300,14 @@ async def extract_specs_from_image(
                     err = exc
                     err_str = str(exc)
                     logger.warning(
-                        "extract-specs failed model=%s attempt=%d elapsed=%.2fs err=%s",
+                        "extract-specs failed key#%d model=%s attempt=%d elapsed=%.2fs err=%s",
+                        key_idx + 1,
                         m_name,
                         attempt + 1,
                         time.perf_counter() - t0,
                         err_str,
                     )
-                    if ("429" in err_str or "503" in err_str or "UNAVAILABLE" in err_str) and attempt == 0:
+                    if _is_transient_err(err_str) and attempt == 0:
                         time.sleep(1.0)
                         continue
                     break
@@ -275,19 +316,24 @@ async def extract_specs_from_image(
         def _call_gemini_sync():
             global _LAST_WORKING_MODEL
             err = None
-            for m_name in candidate_models:
-                resp, err = _try_model(m_name)
-                if resp and resp.text:
-                    _LAST_WORKING_MODEL = m_name
-                    return resp, None
+            for key_idx, active_key in enumerate(api_keys):
+                client = genai.Client(
+                    api_key=active_key,
+                    http_options=types.HttpOptions(timeout=45000),
+                )
+                for m_name in candidate_models:
+                    resp, err = _try_model(client, key_idx, m_name)
+                    if resp and resp.text:
+                        _LAST_WORKING_MODEL = m_name
+                        return resp, None
 
-            # Dynamic fallback: discover active Flash models directly from Gemini API
-            discovered = _discover_active_flash_models(client, set(candidate_models))
-            for m_name in discovered:
-                resp, err = _try_model(m_name)
-                if resp and resp.text:
-                    _LAST_WORKING_MODEL = m_name
-                    return resp, None
+                # Dynamic fallback on this key before rotating to next key
+                discovered = _discover_active_flash_models(client, set(candidate_models))
+                for m_name in discovered:
+                    resp, err = _try_model(client, key_idx, m_name)
+                    if resp and resp.text:
+                        _LAST_WORKING_MODEL = m_name
+                        return resp, None
 
             return None, err
 
@@ -298,12 +344,17 @@ async def extract_specs_from_image(
             if "RESOURCE_EXHAUSTED" in err_str or "429" in err_str:
                 return {
                     "success": False,
-                    "error": "Gemini API rate limit reached (requests per minute limit). Please wait 20 seconds and click scan again.",
+                    "error": "Gemini API rate limit reached (requests per minute limit). Please wait 20 seconds, add another free API key, or use Paste Spec Text.",
+                }
+            if "504" in err_str or "DEADLINE_EXCEEDED" in err_str or "timed out" in err_str.lower():
+                return {
+                    "success": False,
+                    "error": "Google Gemini timed out processing this image (504). Please try again in 10 seconds, crop closer to the table, or use Paste Spec Text.",
                 }
             if "503" in err_str or "UNAVAILABLE" in err_str or "high demand" in err_str.lower():
                 return {
                     "success": False,
-                    "error": "Google Gemini servers are momentarily experiencing high traffic. Please wait 10 seconds and try again.",
+                    "error": "Google Gemini servers are momentarily experiencing high traffic. Please wait 10 seconds and try again, or use Paste Spec Text.",
                 }
             return {
                 "success": False,
@@ -342,6 +393,11 @@ async def extract_specs_from_image(
             "all_models": all_models,
             "raw_detected": len(specs),
         }
+
+        # Cache successful extraction by image hash
+        _EXTRACTION_CACHE[img_hash] = result_payload
+        if len(_EXTRACTION_CACHE) > _MAX_CACHE_ITEMS:
+            _EXTRACTION_CACHE.popitem(last=False)
 
         # Ensure active key is persisted if passed in request
         if gemini_key:

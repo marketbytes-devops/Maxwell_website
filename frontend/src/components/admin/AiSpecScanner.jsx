@@ -51,6 +51,80 @@ async function compressImageIfNeeded(file, maxDim = 1600, quality = 0.85) {
   });
 }
 
+// Instant local parser for copied spec sheets / website tables (works 100% offline with zero AI API calls)
+function parseSpecTextLocally(rawText, fallbackModelNo = "") {
+  const lines = (rawText || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const specs = [];
+  const proseLines = [];
+  let detectedModel = "";
+  let inSpecsSection = false;
+
+  for (const rawLine of lines) {
+    const cleanLine = rawLine.replace(/^[•●▪\-*]\s*/, "").trim();
+    if (/^(key features|technical specifications|specifications|spec sheet)\s*:?$/i.test(cleanLine)) {
+      inSpecsSection = true;
+      continue;
+    }
+
+    // 1. Tab-separated table rows (e.g. copied from website table or Excel)
+    if (cleanLine.includes("\t")) {
+      const cols = cleanLine.split(/\t+/).map((c) => c.trim()).filter(Boolean);
+      if (cols.length >= 2) {
+        const key = cols[0].replace(/[:：]\s*$/, "").trim();
+        const value = cols.slice(1).join(" / ").trim();
+        if (key && value) {
+          specs.push({ key, value });
+          if (/^model(\s*no\.?|\s*number)?$/i.test(key) && !detectedModel) {
+            detectedModel = value;
+          }
+          continue;
+        }
+      }
+    }
+
+    // 2. Colon-separated "Key : Value" lines
+    const colonIdx = cleanLine.indexOf(":");
+    if (colonIdx > 0 && colonIdx < 55) {
+      const key = cleanLine.slice(0, colonIdx).trim();
+      const value = cleanLine.slice(colonIdx + 1).trim();
+      if (key && value && !/^https?$/i.test(key)) {
+        specs.push({ key, value });
+        if (/^model(\s*no\.?|\s*number)?$/i.test(key) && !detectedModel) {
+          detectedModel = value;
+        }
+        continue;
+      }
+    }
+
+    if (!inSpecsSection) {
+      proseLines.push(cleanLine);
+    }
+  }
+
+  let name = "";
+  let description = "";
+  if (proseLines.length > 0) {
+    name = proseLines[0];
+    if (proseLines.length > 1) {
+      description = proseLines.slice(1).join("\n\n");
+    }
+  }
+
+  const finalModel = detectedModel || fallbackModelNo || name;
+  return {
+    model_no: finalModel,
+    name: name || finalModel,
+    description,
+    tags: "",
+    specs,
+    all_models: [],
+  };
+}
+
 /**
  * AiSpecScanner
  * Allows admins to upload, paste, or drag & drop a specification sheet image.
@@ -81,6 +155,10 @@ export default function AiSpecScanner({
   // Reference Viewer Modal (Zoom & inspect)
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
+
+  // Instant Offline Text Parser fallback
+  const [showTextParser, setShowTextParser] = useState(false);
+  const [pastedSpecText, setPastedSpecText] = useState("");
 
   const scannerId = useId();
   const fileInputRef = useRef(null);
@@ -239,6 +317,20 @@ export default function AiSpecScanner({
     }
   };
 
+  const handleParseTextLocally = () => {
+    if (!pastedSpecText.trim()) return;
+    const parsed = parseSpecTextLocally(pastedSpecText, currentModelNo);
+    setExtractedData(parsed);
+    setError("");
+    if (onApplyData) {
+      onApplyData(parsed);
+    }
+    setSuccessMsg(
+      `Extracted ${parsed.specs.length} specs from pasted text without calling Gemini AI!`
+    );
+    setShowTextParser(false);
+  };
+
   // Switch between models if table contains multiple models
   const handleSelectModel = (idx) => {
     if (!extractedData?.all_models?.[idx]) return;
@@ -335,15 +427,63 @@ export default function AiSpecScanner({
             </div>
           </div>
 
-          {/* Quick Key Configuration button */}
-          <button
-            type="button"
-            onClick={() => setShowKeyModal(true)}
-            className="text-[11px] font-medium text-emerald-700 hover:text-emerald-900 bg-emerald-100/60 hover:bg-emerald-100 px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer"
-          >
-            <span>{isConfigured ? "✓ Gemini Key Active" : "⚙ Set Gemini API Key"}</span>
-          </button>
+          {/* Quick Actions: Offline Text Parser + Key Configuration */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setShowTextParser((v) => !v)}
+              className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg border border-blue-200 transition flex items-center gap-1 cursor-pointer"
+              title="Copy & paste text/table directly from website or PDF when Gemini AI is busy"
+            >
+              <span>📝 {showTextParser ? "Hide Text Paste" : "Paste Spec Text (No AI)"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowKeyModal(true)}
+              className="text-[11px] font-medium text-emerald-700 hover:text-emerald-900 bg-emerald-100/60 hover:bg-emerald-100 px-2.5 py-1 rounded-lg transition flex items-center gap-1 cursor-pointer"
+            >
+              <span>{isConfigured ? "✓ Gemini Key Active" : "⚙ Set Gemini API Key"}</span>
+            </button>
+          </div>
         </div>
+
+        {/* Instant No-AI Text/Table Parser Drawer */}
+        {showTextParser && (
+          <div className="mb-3 p-3.5 bg-blue-50/70 border border-blue-200 rounded-xl space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-blue-900">
+                Instant Spec Text / Table Parser (Zero AI / Never Times Out)
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowTextParser(false)}
+                className="text-xs text-gray-500 hover:text-gray-800 font-semibold cursor-pointer"
+              >
+                ✕ Close
+              </button>
+            </div>
+            <p className="text-[11px] text-blue-800">
+              Copy product title, description, and <code className="bg-white px-1 rounded">Key : Value</code> or table rows from the manufacturer website/PDF and paste below:
+            </p>
+            <textarea
+              rows={5}
+              value={pastedSpecText}
+              onChange={(e) => setPastedSpecText(e.target.value)}
+              placeholder={"Prodigy – Convex\nModular Electric Convection Ovens\n...\nModel : Prodigy – Convex\nPower : 6.0 kW\nWeight : 91.0 kgs."}
+              className="w-full px-3 py-2 bg-white border border-blue-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={!pastedSpecText.trim()}
+                onClick={handleParseTextLocally}
+                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer disabled:opacity-50"
+              >
+                Parse &amp; Auto-Fill Now
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Dropzone & Preview Row */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
@@ -596,19 +736,22 @@ export default function AiSpecScanner({
               </ol>
             </div>
 
-            <form onSubmit={handleSaveApiKey} className="space-y-4">
+              <form onSubmit={handleSaveApiKey} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  Gemini API Key
+                  Gemini API Key(s)
                 </label>
                 <input
                   type="password"
                   required
-                  placeholder="AIzaSy..."
+                  placeholder="AIzaSy... (or comma-separated: AIzaKey1, AIzaKey2)"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
                   className="w-full px-3 py-2 bg-gray-50 border border-gray-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#04940B]"
                 />
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Tip: Each team member can save their own free key in their browser, or paste multiple comma-separated keys for automatic rotation.
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-1">
