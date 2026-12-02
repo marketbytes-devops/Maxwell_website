@@ -1,5 +1,8 @@
 import json
+import logging
 from typing import Any
+
+logger = logging.getLogger("maxsel.admin_catalog")
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -1122,6 +1125,7 @@ def create_product(payload: ProductCreate, _admin: dict = Depends(get_current_ad
             )
         raise HTTPException(status_code=400, detail=f"Database constraint error: {err_str}")
     except Exception as exc:
+        logger.exception("create_product failed for model_no=%s category_id=%s", model_no, payload.category_id)
         raise HTTPException(status_code=500, detail=f"Failed to create product: {str(exc)}")
 
 
@@ -1353,6 +1357,7 @@ def create_products_batch(payload: BatchProductCreate, _admin: dict = Depends(ge
     except HTTPException:
         raise
     except Exception as exc:
+        logger.exception("create_products_batch failed for category_id=%s", payload.category_id)
         raise HTTPException(status_code=500, detail=f"Batch product creation failed: {str(exc)}")
 
 

@@ -1,14 +1,19 @@
 import io
 import json
+import logging
 import os
 import re
+import time
 from typing import Any
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from pydantic import BaseModel
 from PIL import Image
+from starlette.concurrency import run_in_threadpool
 
 from app.auth import get_current_admin
 from app.config import ROOT_DIR
+
+logger = logging.getLogger("maxsel.ai_extractor")
 
 router = APIRouter(prefix="/api/admin", tags=["admin-ai-extractor"])
 
@@ -142,8 +147,9 @@ async def extract_specs_from_image(
             "error": "Gemini API Key is not configured. Please enter your Google Gemini API key to enable instant specification scanning.",
         }
 
-    # Validate file type
-    if not file.content_type.startswith("image/"):
+    # Validate file type safely (content_type may be None on clipboard paste)
+    content_type = (file.content_type or "").lower()
+    if content_type and not (content_type.startswith("image/") or content_type == "application/octet-stream"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Uploaded file must be an image (PNG, JPG, WEBP).",
@@ -155,21 +161,27 @@ async def extract_specs_from_image(
 
     try:
         image = Image.open(io.BytesIO(image_bytes))
-        # Convert RGBA to RGB for standard processing if needed
-        if image.mode in ("RGBA", "LA", "P"):
+        # Convert RGBA/palette to RGB so JPEG encoding succeeds cleanly
+        if image.mode not in ("RGB", "L"):
             image = image.convert("RGB")
 
-        # Downsample high-res images to max 1600px dimension
-        # Keeps OCR crisp while reducing payload from 5-10MB to <300KB and speeding up by 5x-10x
+        # Downsample high-res images to max 1600px dimension and encode as JPEG
+        # Keeps OCR crisp while reducing payload to <300KB and speeding up extraction
         MAX_DIM = 1600
         if max(image.width, image.height) > MAX_DIM:
             image.thumbnail((MAX_DIM, MAX_DIM), Image.Resampling.LANCZOS)
+
+        jpeg_buf = io.BytesIO()
+        image.save(jpeg_buf, format="JPEG", quality=88, optimize=True)
+        jpeg_bytes = jpeg_buf.getvalue()
     except Exception as e:
         return {"success": False, "error": f"Invalid image format: {e}"}
 
+    raw_text = ""
     try:
         try:
             from google import genai
+            from google.genai import types
         except ImportError:
             return {
                 "success": False,
@@ -177,31 +189,57 @@ async def extract_specs_from_image(
             }
 
         client = genai.Client(api_key=api_key)
+        image_part = types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg")
+        gen_config = types.GenerateContentConfig(response_mime_type="application/json")
 
-        # Call Gemini multimodal model with fast, high-availability candidates
-        candidate_models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-2.5-flash-lite"]
-        response = None
-        last_err = None
-        for m_name in candidate_models:
-            for attempt in range(2):
-                try:
-                    response = client.models.generate_content(
-                        model=m_name,
-                        contents=[image, EXTRACTION_SYSTEM_PROMPT],
-                    )
-                    if response and response.text:
+        # Call Gemini multimodal models (valid, fast production models first)
+        candidate_models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+
+        def _call_gemini_sync():
+            resp = None
+            err = None
+            for m_name in candidate_models:
+                for attempt in range(2):
+                    t0 = time.perf_counter()
+                    try:
+                        logger.info(
+                            "extract-specs calling model=%s attempt=%d img=%dx%d jpeg_kb=%.1f",
+                            m_name,
+                            attempt + 1,
+                            image.width,
+                            image.height,
+                            len(jpeg_bytes) / 1024.0,
+                        )
+                        resp = client.models.generate_content(
+                            model=m_name,
+                            contents=[image_part, EXTRACTION_SYSTEM_PROMPT],
+                            config=gen_config,
+                        )
+                        if resp and resp.text:
+                            logger.info(
+                                "extract-specs success model=%s elapsed=%.2fs chars=%d",
+                                m_name,
+                                time.perf_counter() - t0,
+                                len(resp.text),
+                            )
+                            return resp, None
+                    except Exception as exc:
+                        err = exc
+                        err_str = str(exc)
+                        logger.warning(
+                            "extract-specs failed model=%s attempt=%d elapsed=%.2fs err=%s",
+                            m_name,
+                            attempt + 1,
+                            time.perf_counter() - t0,
+                            err_str,
+                        )
+                        if ("429" in err_str or "503" in err_str or "UNAVAILABLE" in err_str) and attempt == 0:
+                            time.sleep(1.0)
+                            continue
                         break
-                except Exception as e:
-                    last_err = e
-                    err_str = str(e)
-                    # If 429 rate limit or 503 high demand, short pause before next attempt
-                    if ("429" in err_str or "503" in err_str or "UNAVAILABLE" in err_str) and attempt == 0:
-                        import time
-                        time.sleep(1.5)
-                        continue
-                    break
-            if response and response.text:
-                break
+            return None, err
+
+        response, last_err = await run_in_threadpool(_call_gemini_sync)
 
         if not response or not response.text:
             err_str = str(last_err or "")

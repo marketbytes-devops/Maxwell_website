@@ -1,6 +1,9 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
+
+// Track the currently active/focused AiSpecScanner so Ctrl+V only triggers one card when multiple product cards exist
+let activeScannerId = null;
 
 // Client-side image compression helper to avoid large uploads and proxy timeouts
 async function compressImageIfNeeded(file, maxDim = 1600, quality = 0.85) {
@@ -79,7 +82,9 @@ export default function AiSpecScanner({
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
 
+  const scannerId = useId();
   const fileInputRef = useRef(null);
+  const handleImageSelectedRef = useRef(null);
 
   // Check backend AI key configuration status
   useEffect(() => {
@@ -99,16 +104,18 @@ export default function AiSpecScanner({
     checkStatus();
   }, []);
 
-  // Listen for paste events (Ctrl+V) when user pastes a screenshot
+  // Register newly mounted scanner as active and handle paste ONLY on the active scanner instance
   useEffect(() => {
+    activeScannerId = scannerId;
     const handlePaste = (e) => {
+      if (activeScannerId !== scannerId) return;
       const items = e.clipboardData?.items;
       if (!items) return;
       for (let i = 0; i < items.length; i++) {
         if (items[i].type.indexOf("image") !== -1) {
           const blob = items[i].getAsFile();
-          if (blob) {
-            handleImageSelected(blob);
+          if (blob && handleImageSelectedRef.current) {
+            handleImageSelectedRef.current(blob);
             break;
           }
         }
@@ -116,38 +123,13 @@ export default function AiSpecScanner({
     };
 
     window.addEventListener("paste", handlePaste);
-    return () => window.removeEventListener("paste", handlePaste);
-  }, []);
-
-  const handleImageSelected = (selectedFile) => {
-    if (!selectedFile) return;
-    setError("");
-    setSuccessMsg("");
-    setFile(selectedFile);
-    const url = URL.createObjectURL(selectedFile);
-    setPreviewUrl(url);
-    // Automatically trigger extraction for high-speed workflow
-    triggerExtraction(selectedFile);
-  };
-
-  const handleFileInputChange = (e) => {
-    const f = e.target.files?.[0];
-    if (f) {
-      handleImageSelected(f);
-    }
-  };
-
-  const handleDragOver = (e) => {
-    e.preventDefault();
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    const droppedFile = e.dataTransfer.files?.[0];
-    if (droppedFile && droppedFile.type.startsWith("image/")) {
-      handleImageSelected(droppedFile);
-    }
-  };
+    return () => {
+      window.removeEventListener("paste", handlePaste);
+      if (activeScannerId === scannerId) {
+        activeScannerId = null;
+      }
+    };
+  }, [scannerId]);
 
   const triggerExtraction = async (targetFile = file) => {
     if (!targetFile) return;
@@ -178,12 +160,16 @@ export default function AiSpecScanner({
         body: formData,
       });
 
+      const rawText = await res.text();
       let result = {};
       try {
-        result = await res.json();
+        result = rawText ? JSON.parse(rawText) : {};
       } catch (parseErr) {
-        const text = await res.text().catch(() => "");
-        throw new Error(text || `Server error (${res.status})`);
+        throw new Error(
+          res.status >= 500
+            ? `Server timed out or returned an unexpected error (${res.status}). Please try scanning again.`
+            : rawText || `Server error (${res.status})`
+        );
       }
 
       if (!res.ok) {
@@ -216,6 +202,40 @@ export default function AiSpecScanner({
       setError(err.message);
     } finally {
       setScanning(false);
+    }
+  };
+
+  const handleImageSelected = (selectedFile) => {
+    if (!selectedFile) return;
+    setError("");
+    setSuccessMsg("");
+    setFile(selectedFile);
+    const url = URL.createObjectURL(selectedFile);
+    setPreviewUrl(url);
+    // Automatically trigger extraction for high-speed workflow
+    triggerExtraction(selectedFile);
+  };
+
+  useEffect(() => {
+    handleImageSelectedRef.current = handleImageSelected;
+  });
+
+  const handleFileInputChange = (e) => {
+    const f = e.target.files?.[0];
+    if (f) {
+      handleImageSelected(f);
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    const droppedFile = e.dataTransfer.files?.[0];
+    if (droppedFile && droppedFile.type.startsWith("image/")) {
+      handleImageSelected(droppedFile);
     }
   };
 
@@ -278,7 +298,18 @@ export default function AiSpecScanner({
   };
 
   return (
-    <div className="bg-gradient-to-br from-emerald-50/60 via-white to-green-50/40 rounded-2xl border-2 border-emerald-300/80 p-4 sm:p-5 shadow-xs mb-6 relative overflow-hidden">
+    <div
+      onMouseEnter={() => {
+        activeScannerId = scannerId;
+      }}
+      onClick={() => {
+        activeScannerId = scannerId;
+      }}
+      onFocusCapture={() => {
+        activeScannerId = scannerId;
+      }}
+      className="bg-gradient-to-br from-emerald-50/60 via-white to-green-50/40 rounded-2xl border-2 border-emerald-300/80 p-4 sm:p-5 shadow-xs mb-6 relative overflow-hidden"
+    >
       {/* Decorative background glow */}
       <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-200/30 rounded-full blur-2xl pointer-events-none -mr-10 -mt-10"></div>
 
