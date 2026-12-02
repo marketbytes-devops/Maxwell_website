@@ -30,7 +30,7 @@ def _discover_active_flash_models(client, exclude: set[str]) -> list[str]:
                 not name
                 or name in exclude
                 or "gemini" not in lower
-                or any(skip in lower for skip in ("embedding", "imagen", "veo", "tts", "aqa", "robotics", "audio"))
+                or any(skip in lower for skip in ("embedding", "imagen", "veo", "tts", "aqa", "robotics", "audio", "omni", "preview"))
             ):
                 continue
             if actions and "generateContent" not in actions:
@@ -215,12 +215,15 @@ async def extract_specs_from_image(
                 "error": "The google-genai library is not installed in the backend environment. Please run: docker compose up -d --build backend",
             }
 
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(timeout=20000),
+        )
         image_part = types.Part.from_bytes(data=jpeg_bytes, mime_type="image/jpeg")
         gen_config = types.GenerateContentConfig(response_mime_type="application/json")
 
-        # Put latest recommended Gemini model first, remembering the last working one to avoid wasted 404 hops
-        base_models = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash"]
+        # Put active fast models first (gemini-3.5-flash-lite verified working in ~1.8s)
+        base_models = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"]
         candidate_models = (
             [_LAST_WORKING_MODEL] + [m for m in base_models if m != _LAST_WORKING_MODEL]
             if _LAST_WORKING_MODEL
