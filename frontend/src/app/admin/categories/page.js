@@ -5,6 +5,7 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
+import CategoryReusePanel from "@/components/admin/CategoryReusePanel";
 
 export default function CategoriesPage() {
   const searchParams = useSearchParams();
@@ -48,6 +49,9 @@ export default function CategoriesPage() {
   const [movingCategory, setMovingCategory] = useState(null);
   const [targetMoveBrandId, setTargetMoveBrandId] = useState("");
   const [movingBrandLoading, setMovingBrandLoading] = useState(false);
+
+  // Reuse / Link Products Modal state
+  const [reuseCategory, setReuseCategory] = useState(null);
 
   const loadBrands = async () => {
     try {
@@ -409,6 +413,14 @@ export default function CategoriesPage() {
                   + Add Subcategory
                 </button>
                 <button
+                  type="button"
+                  onClick={() => setReuseCategory(cat)}
+                  className="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold px-2.5 py-1 rounded-md transition"
+                  title="Link existing products from a matching category (no duplicate creation)"
+                >
+                  📋 Reuse Products
+                </button>
+                <button
                   onClick={() => handleStartEdit(cat)}
                   className="text-xs text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded hover:bg-blue-50"
                 >
@@ -697,6 +709,62 @@ export default function CategoriesPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* REUSE / LINK EXISTING PRODUCTS MODAL                      */}
+      {/* ========================================================= */}
+      {reuseCategory && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          onClick={() => setReuseCategory(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-gray-100">
+              <h3 className="font-bold text-gray-900 text-base flex items-center gap-2">
+                <span>📋</span> Link Products to &ldquo;{reuseCategory.name}&rdquo;
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReuseCategory(null)}
+                className="text-gray-400 hover:text-gray-600 text-sm font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <CategoryReusePanel
+              targetCategoryId={reuseCategory.id}
+              targetCategoryName={reuseCategory.name}
+              targetCategoryPath={reuseCategory.full_path || reuseCategory.name}
+              compactWhenNoExactMatch={false}
+              onLinkedSuccess={async (data) => {
+                setSuccessMsg(data.message || "Products linked successfully!");
+                setTimeout(() => setSuccessMsg(""), 4000);
+                await loadCategories(selectedBrandId);
+              }}
+            />
+
+            <div className="flex items-center justify-end gap-3 pt-4 mt-4 border-t border-gray-100">
+              <Link
+                href="/admin/products/add"
+                className="text-xs font-semibold text-[#04940B] hover:underline"
+              >
+                + Add More Exclusive Products
+              </Link>
+              <button
+                type="button"
+                onClick={() => setReuseCategory(null)}
+                className="px-4 py-2 text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -158,9 +158,15 @@ export default function ProductsPage() {
         }
       }
 
-      // 2. Filter by Category / Subcategory
+      // 2. Filter by Category / Subcategory (supports primary and multi-linked categories)
       if (targetCategoryIds && targetCategoryIds.length > 0) {
-        if (!targetCategoryIds.includes(prod.category_id)) {
+        const prodCids =
+          Array.isArray(prod.category_ids) && prod.category_ids.length > 0
+            ? prod.category_ids
+            : prod.category_id
+            ? [prod.category_id]
+            : [];
+        if (!prodCids.some((cid) => targetCategoryIds.includes(cid))) {
           return false;
         }
       }
@@ -252,7 +258,13 @@ export default function ProductsPage() {
     if (selectedBrandId !== null && p.brand_id && p.brand_id !== selectedBrandId) {
       setSelectedBrandId(null);
     }
-    if (activeCategoryId !== null && p.category_id && !targetCategoryIds?.includes(p.category_id)) {
+    const prodCids =
+      Array.isArray(p.category_ids) && p.category_ids.length > 0
+        ? p.category_ids
+        : p.category_id
+        ? [p.category_id]
+        : [];
+    if (activeCategoryId !== null && prodCids.length > 0 && !prodCids.some((cid) => targetCategoryIds?.includes(cid))) {
       setActiveCategoryId(null);
     }
     setIsSearchDropdownOpen(false);

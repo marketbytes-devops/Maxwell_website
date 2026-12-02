@@ -88,6 +88,34 @@ def attach_product_details(conn, products: list[dict]) -> list[dict]:
         for r in cat_rows
     }
 
+    # Prebuild full_path lookup for every category
+    def _build_chain(cid: int | None) -> list[dict]:
+        chain = []
+        curr = cat_by_id.get(cid)
+        visited = set()
+        while curr and curr["id"] not in visited:
+            visited.add(curr["id"])
+            chain.append({
+                "id": curr["id"],
+                "name": curr["name"],
+                "slug": curr["slug"],
+                "level": curr["level"],
+            })
+            curr = cat_by_id.get(curr["parent_id"]) if curr.get("parent_id") else None
+        chain.reverse()
+        return chain
+
+    # Fetch all product_categories mappings for the requested products
+    product_ids = [p["id"] for p in products]
+    pc_map: dict[int, list[int]] = {}
+    if product_ids:
+        id_list_str = ",".join(str(int(pid)) for pid in product_ids)
+        pc_rows = conn.execute(
+            text(f"SELECT product_id, category_id FROM product_categories WHERE product_id IN ({id_list_str}) ORDER BY created_at ASC, category_id ASC")
+        ).fetchall()
+        for pid, cid in pc_rows:
+            pc_map.setdefault(pid, []).append(cid)
+
     for prod in products:
         pid = prod["id"]
         spec_rows = conn.execute(
@@ -124,20 +152,29 @@ def attach_product_details(conn, products: list[dict]) -> list[dict]:
         if not prod.get("image_url") and gallery:
             prod["image_url"] = gallery[0]
 
-        # Build category breadcrumb
-        chain = []
-        curr = cat_by_id.get(prod.get("category_id"))
-        visited = set()
-        while curr and curr["id"] not in visited:
-            visited.add(curr["id"])
-            chain.append({
-                "id": curr["id"],
-                "name": curr["name"],
-                "slug": curr["slug"],
-                "level": curr["level"],
-            })
-            curr = cat_by_id.get(curr["parent_id"]) if curr.get("parent_id") else None
-        chain.reverse()
+        # Collect all category IDs (primary + additional linked)
+        primary_cid = prod.get("category_id")
+        all_cids: list[int] = []
+        if primary_cid:
+            all_cids.append(primary_cid)
+        for linked_cid in pc_map.get(pid, []):
+            if linked_cid not in all_cids:
+                all_cids.append(linked_cid)
+
+        prod["category_ids"] = all_cids
+        prod["linked_categories"] = [
+            {
+                "id": cid,
+                "name": cat_by_id[cid]["name"],
+                "full_path": " > ".join(item["name"] for item in _build_chain(cid)),
+                "is_primary": cid == primary_cid,
+            }
+            for cid in all_cids
+            if cid in cat_by_id
+        ]
+
+        # Build primary category breadcrumb
+        chain = _build_chain(primary_cid or (all_cids[0] if all_cids else None))
         prod["breadcrumb"] = chain
         prod["category_path"] = " > ".join(item["name"] for item in chain) or prod.get("category_name", "")
 

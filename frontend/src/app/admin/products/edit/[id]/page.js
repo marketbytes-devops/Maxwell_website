@@ -23,6 +23,9 @@ export default function EditProductPage() {
   // Cascading Brand & Category selection
   const [selectedBrandId, setSelectedBrandId] = useState("");
   const [selectedCategoryPath, setSelectedCategoryPath] = useState([]); // Dynamic [lvl1Id, lvl2Id, lvl3Id, ...]
+  const [extraLinkedCategories, setExtraLinkedCategories] = useState([]); // [{ id, name, full_path }]
+  const [flatBrandCategories, setFlatBrandCategories] = useState([]);
+  const [newExtraCategoryId, setNewExtraCategoryId] = useState("");
 
   // Product Basic Info
   const [modelNo, setModelNo] = useState("");
@@ -100,7 +103,10 @@ export default function EditProductPage() {
 
         // Load Categories for this brand and set breadcrumb
         if (prod.brand_id) {
-          const cRes = await fetch(`/api/admin/categories?brand_id=${prod.brand_id}&as_tree=true`);
+          const [cRes, flatRes] = await Promise.all([
+            fetch(`/api/admin/categories?brand_id=${prod.brand_id}&as_tree=true`),
+            fetch(`/api/admin/categories?brand_id=${prod.brand_id}`),
+          ]);
           if (cRes.ok) {
             const cData = await cRes.json();
             const tree = cData.categories || [];
@@ -116,7 +122,17 @@ export default function EditProductPage() {
               setSelectedCategoryPath([]);
             }
           }
+          if (flatRes.ok) {
+            const flatData = await flatRes.json();
+            setFlatBrandCategories(flatData.categories || []);
+          }
         }
+
+        // Track any additional linked categories beyond the primary one
+        const linked = prod.linked_categories || [];
+        setExtraLinkedCategories(
+          linked.filter((lc) => Number(lc.id) !== Number(prod.category_id))
+        );
       } catch (err) {
         setError(err.message);
       } finally {
@@ -133,15 +149,23 @@ export default function EditProductPage() {
     setSelectedCategoryPath([]);
     if (!newBrandId) {
       setCategoriesTree([]);
+      setFlatBrandCategories([]);
       return;
     }
     try {
-      const res = await fetch(`/api/admin/categories?brand_id=${newBrandId}&as_tree=true`);
+      const [res, flatRes] = await Promise.all([
+        fetch(`/api/admin/categories?brand_id=${newBrandId}&as_tree=true`),
+        fetch(`/api/admin/categories?brand_id=${newBrandId}`),
+      ]);
       if (res.ok) {
         const data = await res.json();
         const tree = data.categories || [];
         setCategoriesTree(tree);
         if (tree.length > 0) setSelectedCategoryPath([String(tree[0].id)]);
+      }
+      if (flatRes.ok) {
+        const flatData = await flatRes.json();
+        setFlatBrandCategories(flatData.categories || []);
       }
     } catch (err) {
       console.error(err);
@@ -322,6 +346,12 @@ export default function EditProductPage() {
         brand: brandObj?.name || "Maxsel",
         category_id: activeSelectedCategory.id,
         category_name: activeSelectedCategory.name,
+        category_ids: [
+          activeSelectedCategory.id,
+          ...extraLinkedCategories
+            .map((c) => Number(c.id))
+            .filter((cid) => cid !== Number(activeSelectedCategory.id)),
+        ],
         description: (description || "").trim(),
         tags: tags.trim(),
         image_url: primaryImg,
@@ -498,6 +528,87 @@ export default function EditProductPage() {
                   </div>
                 );
               })
+            )}
+          </div>
+
+          {/* Also Listed In (Additional Linked Categories) */}
+          <div className="pt-4 mt-2 border-t border-gray-100 space-y-2.5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700">
+                  Also Listed In (Additional Categories)
+                </label>
+                <p className="text-[11px] text-gray-400">
+                  Share this same product across multiple subcategories without duplicating it.
+                </p>
+              </div>
+            </div>
+
+            {extraLinkedCategories.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {extraLinkedCategories.map((lc) => (
+                  <span
+                    key={lc.id}
+                    className="inline-flex items-center gap-1.5 bg-indigo-50 text-indigo-800 border border-indigo-200 px-3 py-1 rounded-full text-xs font-medium"
+                  >
+                    <span>{lc.full_path || lc.name}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExtraLinkedCategories((prev) =>
+                          prev.filter((item) => Number(item.id) !== Number(lc.id))
+                        )
+                      }
+                      className="text-indigo-500 hover:text-red-600 font-bold cursor-pointer"
+                      title="Remove from this category"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {flatBrandCategories.length > 0 && (
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  value={newExtraCategoryId}
+                  onChange={(e) => setNewExtraCategoryId(e.target.value)}
+                  className="flex-1 px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">-- Optional: Add another category for this product --</option>
+                  {flatBrandCategories
+                    .filter(
+                      (c) =>
+                        Number(c.id) !== Number(activeSelectedCategory?.id) &&
+                        !extraLinkedCategories.some((el) => Number(el.id) === Number(c.id))
+                    )
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.full_path || c.name}
+                      </option>
+                    ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!newExtraCategoryId}
+                  onClick={() => {
+                    const match = flatBrandCategories.find(
+                      (c) => String(c.id) === String(newExtraCategoryId)
+                    );
+                    if (match) {
+                      setExtraLinkedCategories((prev) => [
+                        ...prev,
+                        { id: match.id, name: match.name, full_path: match.full_path || match.name },
+                      ]);
+                      setNewExtraCategoryId("");
+                    }
+                  }}
+                  className="px-4 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold rounded-xl text-xs transition cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                >
+                  + Also List Here
+                </button>
+              </div>
             )}
           </div>
         </div>

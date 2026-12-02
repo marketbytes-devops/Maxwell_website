@@ -133,8 +133,12 @@ export default function AdminDashboardPage() {
   }, [fetchProducts]);
 
   // Handle Delete Product
-  const handleDelete = async (id, model) => {
-    if (!confirm(`Are you sure you want to delete product "${model}"?`)) return;
+  const handleDelete = async (id, model, linkedCount = 1) => {
+    const extraWarn =
+      linkedCount > 1
+        ? `\n\nNote: This product is shared across ${linkedCount} categories. Deleting removes it from ALL of them (use "Unlink" or "Edit" to remove it from just one category).`
+        : "";
+    if (!confirm(`Are you sure you want to delete product "${model}"?${extraWarn}`)) return;
 
     try {
       setDeletingId(id);
@@ -144,6 +148,27 @@ export default function AdminDashboardPage() {
 
       // Refresh total count in stats
       setStats((prev) => (prev ? { ...prev, totalProducts: Math.max(0, prev.totalProducts - 1) } : prev));
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Handle Unlink Product from currently filtered category
+  const handleUnlinkFromCategory = async (id, model) => {
+    if (!selectedCategoryId) return;
+    if (!confirm(`Remove "${model}" from this category only? (It will stay in its other categories.)`))
+      return;
+
+    try {
+      setDeletingId(id);
+      const res = await fetch(`/api/admin/categories/${selectedCategoryId}/products/${id}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Failed to unlink product");
+      await fetchProducts();
     } catch (err) {
       alert(err.message);
     } finally {
@@ -498,9 +523,19 @@ export default function AdminDashboardPage() {
                     </td>
 
                     <td className="py-3.5 px-5">
-                      <span className="inline-block bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg font-medium">
-                        {p.category_path || p.category_name}
-                      </span>
+                      <div className="flex flex-wrap gap-1 items-center">
+                        <span className="inline-block bg-gray-100 text-gray-700 text-xs px-2.5 py-1 rounded-lg font-medium">
+                          {p.category_path || p.category_name}
+                        </span>
+                        {p.linked_categories && p.linked_categories.length > 1 && (
+                          <span
+                            className="inline-block bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] px-2 py-0.5 rounded-full font-semibold"
+                            title={p.linked_categories.map((lc) => lc.full_path || lc.name).join("\n")}
+                          >
+                            +{p.linked_categories.length - 1} more
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="py-3.5 px-5 text-xs text-gray-500">
@@ -536,8 +571,24 @@ export default function AdminDashboardPage() {
                       >
                         Edit
                       </Link>
+                      {selectedCategoryId &&
+                        p.linked_categories &&
+                        p.linked_categories.length > 1 &&
+                        p.linked_categories.some((lc) => String(lc.id) === String(selectedCategoryId)) && (
+                          <button
+                            type="button"
+                            onClick={() => handleUnlinkFromCategory(p.id, p.model_no || p.name)}
+                            disabled={deletingId === p.id}
+                            className="text-xs text-amber-700 hover:text-amber-900 font-semibold px-2.5 py-1 rounded-md hover:bg-amber-50 mr-2 transition cursor-pointer"
+                            title="Remove from this category only"
+                          >
+                            Unlink
+                          </button>
+                        )}
                       <button
-                        onClick={() => handleDelete(p.id, p.model_no || p.name)}
+                        onClick={() =>
+                          handleDelete(p.id, p.model_no || p.name, p.linked_categories?.length || 1)
+                        }
                         disabled={deletingId === p.id}
                         className="text-xs text-red-600 hover:text-red-800 font-semibold px-2.5 py-1 rounded-md hover:bg-red-50 transition cursor-pointer"
                       >

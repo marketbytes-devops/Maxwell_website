@@ -6,6 +6,7 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import AiSpecScanner from "@/components/admin/AiSpecScanner";
+import CategoryReusePanel from "@/components/admin/CategoryReusePanel";
 
 const DEFAULT_SPEC_KEYS = [
   "External Dimension (mm)",
@@ -601,6 +602,18 @@ export default function AddProductPage() {
             )}
           </div>
         </div>
+
+        {/* ========================================================= */}
+        {/* 1B. REUSE / LINK EXISTING PRODUCTS FROM MATCHING CATEGORY */}
+        {/* ========================================================= */}
+        {activeSelectedCategory && (
+          <CategoryReusePanel
+            targetCategoryId={activeSelectedCategory.id}
+            targetCategoryName={activeSelectedCategory.name}
+            targetCategoryPath={categoryPathPreview}
+            compactWhenNoExactMatch={true}
+          />
+        )}
 
         {/* ========================================================= */}
         {/* 2. DYNAMIC PRODUCT LIST (EACH PRODUCT IN SAME CATEGORY)    */}

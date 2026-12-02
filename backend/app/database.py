@@ -324,6 +324,34 @@ def init_db(force: bool = False) -> None:
             conn.execute(
                 text(
                     """
+                    CREATE TABLE IF NOT EXISTS product_categories (
+                        product_id INT NOT NULL,
+                        category_id INT NOT NULL,
+                        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (product_id, category_id),
+                        INDEX idx_pc_category (category_id),
+                        CONSTRAINT fk_pc_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+                        CONSTRAINT fk_pc_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                    """
+                )
+            )
+
+            # Safe backfill so all existing products have their primary category in product_categories
+            conn.execute(
+                text(
+                    """
+                    INSERT IGNORE INTO product_categories (product_id, category_id)
+                    SELECT id, category_id
+                    FROM products
+                    WHERE category_id IS NOT NULL
+                    """
+                )
+            )
+
+            conn.execute(
+                text(
+                    """
                     CREATE TABLE IF NOT EXISTS enquiries (
                         id INT AUTO_INCREMENT PRIMARY KEY,
                         full_name VARCHAR(255) NOT NULL,

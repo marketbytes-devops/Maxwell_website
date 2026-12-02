@@ -54,7 +54,11 @@ def get_public_categories(
             SELECT c.id, c.brand_id, c.parent_id, c.name, c.slug, c.level,
                    c.capacity_note, c.is_new, c.sort_order,
                    b.name AS brand_name,
-                   (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) AS product_count
+                   (SELECT COUNT(DISTINCT x.pid) FROM (
+                       SELECT p.id AS pid FROM products p WHERE p.category_id = c.id
+                       UNION
+                       SELECT pc.product_id AS pid FROM product_categories pc WHERE pc.category_id = c.id
+                   ) x) AS product_count
             FROM categories c
             LEFT JOIN brands b ON c.brand_id = b.id
             WHERE 1=1
@@ -115,11 +119,14 @@ def get_public_products(
             params["brand"] = brand.strip().lower()
 
         if category_id:
-            # Match this category and ALL subcategories recursively
+            # Match this category and ALL subcategories recursively (primary or linked)
             cat_ids = get_descendant_category_ids(conn, category_id)
             if cat_ids:
                 in_clause = ",".join(str(cid) for cid in cat_ids)
-                sql += f" AND p.category_id IN ({in_clause})"
+                sql += (
+                    f" AND (p.category_id IN ({in_clause})"
+                    f" OR EXISTS (SELECT 1 FROM product_categories pc WHERE pc.product_id = p.id AND pc.category_id IN ({in_clause})))"
+                )
         elif category and category.strip() and category.lower() != "all":
             # Match by name or slug
             cat_match = conn.execute(
@@ -131,7 +138,11 @@ def get_public_products(
                 for (cid,) in cat_match:
                     all_ids.extend(get_descendant_category_ids(conn, cid))
                 in_clause = ",".join(str(cid) for cid in set(all_ids))
-                sql += f" AND (p.category_id IN ({in_clause}) OR LOWER(p.category_name) = :cat)"
+                sql += (
+                    f" AND (p.category_id IN ({in_clause})"
+                    f" OR EXISTS (SELECT 1 FROM product_categories pc WHERE pc.product_id = p.id AND pc.category_id IN ({in_clause}))"
+                    f" OR LOWER(p.category_name) = :cat)"
+                )
                 params["cat"] = category.strip().lower()
             else:
                 sql += " AND LOWER(p.category_name) = :cat"
