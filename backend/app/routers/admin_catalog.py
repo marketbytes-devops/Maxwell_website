@@ -946,11 +946,35 @@ def get_admin_products(
     }
 
 
+def _insert_product_specifications(conn, product_id: int, specifications: list) -> None:
+    """Insert normalized product specifications cleanly while guarding column lengths."""
+    for idx, spec in enumerate(specifications, start=1):
+        if isinstance(spec, dict):
+            k = (spec.get("key") or spec.get("spec_key") or "").strip()
+            v = (spec.get("value") or spec.get("spec_value") or "").strip()
+        elif isinstance(spec, ProductSpecItem):
+            k = spec.key.strip()
+            v = spec.value.strip()
+        else:
+            k, v = "", ""
+
+        if k and v:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO product_specifications (product_id, spec_key, spec_value, display_order)
+                    VALUES (:pid, :key, :val, :ord)
+                    """
+                ),
+                {"pid": product_id, "key": k[:255], "val": v, "ord": idx},
+            )
+
+
 @router.post("/products")
 def create_product(payload: ProductCreate, _admin: dict = Depends(get_current_admin)):
     init_db()
-    model_no = payload.model_no.strip() if payload.model_no else f"PROD-{slugify(payload.name or 'item')[:6].upper()}"
-    name = (payload.name or model_no).strip()
+    model_no = (payload.model_no.strip() if payload.model_no else f"PROD-{slugify(payload.name or 'item')[:6].upper()}")[:100]
+    name = (payload.name or model_no).strip()[:255]
 
     engine = get_engine()
     try:
@@ -1086,26 +1110,7 @@ def create_product(payload: ProductCreate, _admin: dict = Depends(get_current_ad
                 )
 
             # Insert specifications
-            for idx, spec in enumerate(payload.specifications, start=1):
-                if isinstance(spec, dict):
-                    k = (spec.get("key") or spec.get("spec_key") or "").strip()
-                    v = (spec.get("value") or spec.get("spec_value") or "").strip()
-                elif isinstance(spec, ProductSpecItem):
-                    k = spec.key.strip()
-                    v = spec.value.strip()
-                else:
-                    k, v = "", ""
-
-                if k and v:
-                    conn.execute(
-                        text(
-                            """
-                            INSERT INTO product_specifications (product_id, spec_key, spec_value, display_order)
-                            VALUES (:pid, :key, :val, :ord)
-                            """
-                        ),
-                        {"pid": product_id, "key": k, "val": v, "ord": idx},
-                    )
+            _insert_product_specifications(conn, product_id, payload.specifications)
 
         return {"success": True, "product_id": product_id, "model_no": model_no}
     except HTTPException:
@@ -1180,7 +1185,7 @@ def update_product(product_id: int, payload: ProductUpdate, _admin: dict = Depen
                 if not brand_id and c_row[1]:
                     brand_id = c_row[1]
 
-        model_no = payload.model_no.strip() if payload.model_no else ""
+        model_no = (payload.model_no.strip()[:100]) if payload.model_no else ""
         if model_no:
             dup = conn.execute(
                 text(
@@ -1231,7 +1236,7 @@ def update_product(product_id: int, payload: ProductUpdate, _admin: dict = Depen
             primary_image = normalized_images[0]["url"]
             normalized_images[0]["is_primary"] = True
 
-        name = (payload.name or model_no).strip()
+        name = (payload.name or model_no).strip()[:255]
 
         conn.execute(
             text(
@@ -1307,26 +1312,7 @@ def update_product(product_id: int, payload: ProductUpdate, _admin: dict = Depen
 
         # Replace specifications
         conn.execute(text("DELETE FROM product_specifications WHERE product_id = :pid"), {"pid": product_id})
-        for idx, spec in enumerate(payload.specifications, start=1):
-            if isinstance(spec, dict):
-                k = (spec.get("key") or spec.get("spec_key") or "").strip()
-                v = (spec.get("value") or spec.get("spec_value") or "").strip()
-            elif isinstance(spec, ProductSpecItem):
-                k = spec.key.strip()
-                v = spec.value.strip()
-            else:
-                k, v = "", ""
-
-            if k and v:
-                conn.execute(
-                    text(
-                        """
-                        INSERT INTO product_specifications (product_id, spec_key, spec_value, display_order)
-                        VALUES (:pid, :key, :val, :ord)
-                        """
-                    ),
-                    {"pid": product_id, "key": k, "val": v, "ord": idx},
-                )
+        _insert_product_specifications(conn, product_id, payload.specifications)
 
     return {"success": True, "message": "Product updated successfully"}
 

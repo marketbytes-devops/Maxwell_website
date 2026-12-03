@@ -268,9 +268,11 @@ async def extract_specs_from_image(
                 for token in ("429", "503", "504", "unavailable", "deadline_exceeded", "timed out", "timeout")
             )
 
-        def _try_model(client, key_idx: int, m_name: str):
+        def _try_model(client, key_idx: int, m_name: str, deadline: float):
             err = None
             for attempt in range(2):
+                if time.perf_counter() >= deadline:
+                    return None, err or TimeoutError("Overall extraction deadline reached")
                 t0 = time.perf_counter()
                 try:
                     logger.info(
@@ -307,33 +309,43 @@ async def extract_specs_from_image(
                         time.perf_counter() - t0,
                         err_str,
                     )
-                    if _is_transient_err(err_str) and attempt == 0:
-                        time.sleep(1.0)
+                    # Only retry on same model if we have plenty of budget left before Nginx's 60s limit
+                    if _is_transient_err(err_str) and attempt == 0 and (deadline - time.perf_counter()) > 12.0:
+                        time.sleep(0.8)
                         continue
                     break
             return None, err
 
         def _call_gemini_sync():
             global _LAST_WORKING_MODEL
+            # Keep total wall time under ~44s so Nginx's 60s proxy_read_timeout never returns HTML 504/502
+            deadline = time.perf_counter() + 42.0
             err = None
             for key_idx, active_key in enumerate(api_keys):
+                if time.perf_counter() >= deadline:
+                    break
                 client = genai.Client(
                     api_key=active_key,
-                    http_options=types.HttpOptions(timeout=45000),
+                    http_options=types.HttpOptions(timeout=22000),
                 )
                 for m_name in candidate_models:
-                    resp, err = _try_model(client, key_idx, m_name)
+                    if time.perf_counter() >= deadline:
+                        break
+                    resp, err = _try_model(client, key_idx, m_name, deadline)
                     if resp and resp.text:
                         _LAST_WORKING_MODEL = m_name
                         return resp, None
 
-                # Dynamic fallback on this key before rotating to next key
-                discovered = _discover_active_flash_models(client, set(candidate_models))
-                for m_name in discovered:
-                    resp, err = _try_model(client, key_idx, m_name)
-                    if resp and resp.text:
-                        _LAST_WORKING_MODEL = m_name
-                        return resp, None
+                # Dynamic fallback on this key only if time budget remains
+                if (deadline - time.perf_counter()) > 8.0:
+                    discovered = _discover_active_flash_models(client, set(candidate_models))
+                    for m_name in discovered:
+                        if time.perf_counter() >= deadline:
+                            break
+                        resp, err = _try_model(client, key_idx, m_name, deadline)
+                        if resp and resp.text:
+                            _LAST_WORKING_MODEL = m_name
+                            return resp, None
 
             return None, err
 

@@ -311,8 +311,8 @@ def init_db(force: bool = False) -> None:
                     CREATE TABLE IF NOT EXISTS product_specifications (
                         id INT AUTO_INCREMENT PRIMARY KEY,
                         product_id INT NOT NULL,
-                        spec_key VARCHAR(150) NOT NULL,
-                        spec_value VARCHAR(255) NOT NULL,
+                        spec_key VARCHAR(255) NOT NULL,
+                        spec_value TEXT NOT NULL,
                         display_order INT DEFAULT 0,
                         INDEX idx_product_id (product_id),
                         CONSTRAINT fk_product_specs_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
@@ -320,6 +320,27 @@ def init_db(force: bool = False) -> None:
                     """
                 )
             )
+
+            # Widen legacy VARCHAR(255) spec_value / VARCHAR(150) spec_key columns so long Key Features lists save cleanly
+            spec_col_row = conn.execute(
+                text(
+                    """
+                    SELECT DATA_TYPE
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE (TABLE_SCHEMA = DATABASE() OR TABLE_SCHEMA = :db_name)
+                      AND TABLE_NAME = 'product_specifications'
+                      AND COLUMN_NAME = 'spec_value'
+                    LIMIT 1
+                    """
+                ),
+                {"db_name": DB_NAME},
+            ).fetchone()
+            if spec_col_row and str(spec_col_row[0]).lower() not in ("text", "mediumtext", "longtext"):
+                conn.execute(
+                    text(
+                        "ALTER TABLE product_specifications MODIFY COLUMN spec_key VARCHAR(255) NOT NULL, MODIFY COLUMN spec_value TEXT NOT NULL"
+                    )
+                )
 
             conn.execute(
                 text(
