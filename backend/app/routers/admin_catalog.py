@@ -5,7 +5,7 @@ from typing import Any
 logger = logging.getLogger("maxsel.admin_catalog")
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import get_current_admin
@@ -60,7 +60,7 @@ class CategoryMoveBrand(BaseModel):
 
 
 class CategoryLinkProductsRequest(BaseModel):
-    source_category_id: int
+    source_category_id: int | None = None
     product_ids: list[int] | None = None
 
 
@@ -581,6 +581,46 @@ def _normalize_cat_name(name: str) -> str:
     return s
 
 
+def _escape_like(value: str) -> str:
+    """Escape LIKE wildcard characters using '|' as the escape character."""
+    return value.replace("|", "||").replace("%", "|%").replace("_", "|_")
+
+
+def _build_category_path_lookup(conn) -> dict[int, str]:
+    """Return a map of category_id -> full breadcrumb path across all categories."""
+    rows = conn.execute(text("SELECT id, parent_id, name FROM categories")).mappings().all()
+    by_id = {r["id"]: dict(r) for r in rows}
+    paths: dict[int, str] = {}
+
+    for cid in by_id:
+        parts = []
+        curr = by_id.get(cid)
+        visited = set()
+        while curr and curr["id"] not in visited:
+            visited.add(curr["id"])
+            parts.append(curr["name"])
+            curr = by_id.get(curr["parent_id"]) if curr.get("parent_id") else None
+        parts.reverse()
+        paths[cid] = " > ".join(parts)
+
+    return paths
+
+
+def _get_target_existing_product_ids(conn, target_category_id: int) -> set[int]:
+    """Return product IDs already present in target_category_id (primary or linked)."""
+    rows = conn.execute(
+        text(
+            """
+            SELECT id AS pid FROM products WHERE category_id = :tcid
+            UNION
+            SELECT product_id AS pid FROM product_categories WHERE category_id = :tcid
+            """
+        ),
+        {"tcid": target_category_id},
+    ).fetchall()
+    return {r[0] for r in rows}
+
+
 @router.get("/categories/{category_id}/reusable-sources")
 def get_reusable_source_categories(
     category_id: int,
@@ -614,18 +654,7 @@ def get_reusable_source_categories(
             )
         ).mappings().all()
 
-        cat_by_id = {c["id"]: dict(c) for c in all_cats}
-
-        def build_path(cid: int) -> str:
-            parts = []
-            curr = cat_by_id.get(cid)
-            visited = set()
-            while curr and curr["id"] not in visited:
-                visited.add(curr["id"])
-                parts.append(curr["name"])
-                curr = cat_by_id.get(curr["parent_id"]) if curr.get("parent_id") else None
-            parts.reverse()
-            return " > ".join(parts)
+        path_by_id = _build_category_path_lookup(conn)
 
         target_norm = _normalize_cat_name(target["name"])
         target_words = {w for w in target_norm.split() if len(w) >= 3}
@@ -656,7 +685,7 @@ def get_reusable_source_categories(
                 "brand_id": c["brand_id"],
                 "brand_name": c["brand_name"] or "",
                 "name": c["name"],
-                "full_path": build_path(c["id"]),
+                "full_path": path_by_id.get(c["id"], c["name"]),
                 "product_count": int(c["product_count"] or 0),
                 "match_type": match_type,
                 "_sort": (rank, same_brand_rank, -(c["product_count"] or 0), c["name"].lower()),
@@ -670,6 +699,107 @@ def get_reusable_source_categories(
         "success": True,
         "target": {"id": target["id"], "name": target["name"], "brand_id": target["brand_id"]},
         "sources": sources,
+    }
+
+
+@router.get("/categories/{category_id}/search-reusable-products")
+def search_reusable_products(
+    category_id: int,
+    q: str = Query(default=""),
+    include_other_brands: bool = Query(default=False),
+    limit: int = Query(default=60, ge=1, le=100),
+    _admin: dict = Depends(get_current_admin),
+):
+    """Search across all existing products by starting letters, model no, or name to link into category_id."""
+    init_db()
+    query_text = " ".join((q or "").strip().lower().split())
+    engine = get_engine()
+    with engine.connect() as conn:
+        target = conn.execute(
+            text("SELECT id, brand_id, name FROM categories WHERE id = :id"),
+            {"id": category_id},
+        ).mappings().first()
+        if not target:
+            raise HTTPException(status_code=404, detail="Target category not found")
+
+        path_by_id = _build_category_path_lookup(conn)
+        existing_in_target = _get_target_existing_product_ids(conn, category_id)
+
+        where_clauses = ["1=1"]
+        params: dict[str, Any] = {
+            "target_brand_id": target["brand_id"],
+            "limit": limit,
+        }
+        if not include_other_brands and target["brand_id"] is not None:
+            where_clauses.append("p.brand_id = :target_brand_id")
+
+        order_prefix_expr = "0"
+        if query_text:
+            escaped = _escape_like(query_text)
+            params["prefix"] = f"{escaped}%"
+            params["contains"] = f"%{escaped}%"
+            where_clauses.append(
+                """(
+                    LOWER(COALESCE(p.model_no, '')) LIKE :contains ESCAPE '|'
+                    OR LOWER(COALESCE(p.name, '')) LIKE :contains ESCAPE '|'
+                    OR LOWER(COALESCE(p.tags, '')) LIKE :contains ESCAPE '|'
+                )"""
+            )
+            order_prefix_expr = """
+                CASE
+                    WHEN LOWER(COALESCE(p.model_no, '')) LIKE :prefix ESCAPE '|' THEN 0
+                    WHEN LOWER(COALESCE(p.name, '')) LIKE :prefix ESCAPE '|' THEN 1
+                    ELSE 2
+                END
+            """
+
+        where_sql = " AND ".join(where_clauses)
+        same_brand_expr = "CASE WHEN p.brand_id = :target_brand_id THEN 0 ELSE 1 END"
+
+        total_matched = conn.execute(
+            text(f"SELECT COUNT(*) FROM products p WHERE {where_sql}"),
+            params,
+        ).scalar() or 0
+
+        rows = conn.execute(
+            text(
+                f"""
+                SELECT p.id, p.model_no, p.name, p.brand, p.brand_id, p.category_id, p.image_url,
+                       COALESCE(b.name, p.brand, '') AS brand_name
+                FROM products p
+                LEFT JOIN brands b ON b.id = p.brand_id
+                WHERE {where_sql}
+                ORDER BY
+                    {order_prefix_expr},
+                    {same_brand_expr},
+                    LOWER(COALESCE(NULLIF(TRIM(p.model_no), ''), p.name, '')) ASC,
+                    p.id ASC
+                LIMIT :limit
+                """
+            ),
+            params,
+        ).mappings().all()
+
+        products = [
+            {
+                "id": r["id"],
+                "model_no": r["model_no"] or "",
+                "name": r["name"] or "",
+                "brand": r["brand_name"] or r["brand"] or "",
+                "brand_id": r["brand_id"],
+                "category_id": r["category_id"],
+                "category_path": path_by_id.get(r["category_id"], "") if r["category_id"] else "",
+                "image_url": r["image_url"] or "",
+                "already_in_target": r["id"] in existing_in_target,
+            }
+            for r in rows
+        ]
+
+    return {
+        "success": True,
+        "products": products,
+        "total_matched": int(total_matched),
+        "returned": len(products),
     }
 
 
@@ -696,19 +826,11 @@ def get_category_products_preview(
             {"cid": category_id},
         ).mappings().all()
 
-        existing_in_target: set[int] = set()
-        if target_category_id:
-            target_rows = conn.execute(
-                text(
-                    """
-                    SELECT id AS pid FROM products WHERE category_id = :tcid
-                    UNION
-                    SELECT product_id AS pid FROM product_categories WHERE category_id = :tcid
-                    """
-                ),
-                {"tcid": target_category_id},
-            ).fetchall()
-            existing_in_target = {r[0] for r in target_rows}
+        existing_in_target = (
+            _get_target_existing_product_ids(conn, target_category_id)
+            if target_category_id
+            else set()
+        )
 
         products = [
             {
@@ -731,9 +853,9 @@ def link_products_to_category(
     payload: CategoryLinkProductsRequest,
     _admin: dict = Depends(get_current_admin),
 ):
-    """Link existing products from source_category_id into target_category_id without duplicating product rows."""
+    """Link existing products (from a source category or explicit product_ids) into target_category_id."""
     init_db()
-    if target_category_id == payload.source_category_id:
+    if payload.source_category_id is not None and target_category_id == payload.source_category_id:
         raise HTTPException(status_code=400, detail="Source and target categories must be different")
 
     engine = get_engine()
@@ -745,46 +867,53 @@ def link_products_to_category(
         if not target:
             raise HTTPException(status_code=404, detail="Target category not found")
 
-        source = conn.execute(
-            text("SELECT id, name FROM categories WHERE id = :id"),
-            {"id": payload.source_category_id},
-        ).mappings().first()
-        if not source:
-            raise HTTPException(status_code=404, detail="Source category not found")
+        source = None
+        if payload.source_category_id is not None:
+            source = conn.execute(
+                text("SELECT id, name FROM categories WHERE id = :id"),
+                {"id": payload.source_category_id},
+            ).mappings().first()
+            if not source:
+                raise HTTPException(status_code=404, detail="Source category not found")
 
-        source_rows = conn.execute(
-            text(
-                """
-                SELECT DISTINCT p.id
-                FROM products p
-                LEFT JOIN product_categories pc ON pc.product_id = p.id
-                WHERE p.category_id = :scid OR pc.category_id = :scid
-                """
-            ),
-            {"scid": payload.source_category_id},
-        ).fetchall()
-        source_ids = [r[0] for r in source_rows]
+            source_rows = conn.execute(
+                text(
+                    """
+                    SELECT DISTINCT p.id
+                    FROM products p
+                    LEFT JOIN product_categories pc ON pc.product_id = p.id
+                    WHERE p.category_id = :scid OR pc.category_id = :scid
+                    """
+                ),
+                {"scid": payload.source_category_id},
+            ).fetchall()
+            source_ids = [r[0] for r in source_rows]
 
-        if payload.product_ids is not None:
-            requested_set = {int(pid) for pid in payload.product_ids}
-            chosen_ids = [pid for pid in source_ids if pid in requested_set]
+            if payload.product_ids is not None:
+                requested_set = {int(pid) for pid in payload.product_ids}
+                chosen_ids = [pid for pid in source_ids if pid in requested_set]
+            else:
+                chosen_ids = source_ids
+
+            if not chosen_ids:
+                raise HTTPException(status_code=400, detail="No products selected or found in source category")
         else:
-            chosen_ids = source_ids
+            requested_ids = list(dict.fromkeys(int(pid) for pid in (payload.product_ids or [])))
+            if not requested_ids:
+                raise HTTPException(status_code=400, detail="Please select at least one product to link")
 
-        if not chosen_ids:
-            raise HTTPException(status_code=400, detail="No products selected or found in source category")
+            valid_rows = conn.execute(
+                text("SELECT id FROM products WHERE id IN :pids").bindparams(
+                    bindparam("pids", expanding=True)
+                ),
+                {"pids": requested_ids},
+            ).fetchall()
+            valid_set = {r[0] for r in valid_rows}
+            chosen_ids = [pid for pid in requested_ids if pid in valid_set]
+            if not chosen_ids:
+                raise HTTPException(status_code=404, detail="None of the selected products were found")
 
-        existing_rows = conn.execute(
-            text(
-                """
-                SELECT id AS pid FROM products WHERE category_id = :tcid
-                UNION
-                SELECT product_id AS pid FROM product_categories WHERE category_id = :tcid
-                """
-            ),
-            {"tcid": target_category_id},
-        ).fetchall()
-        existing_set = {r[0] for r in existing_rows}
+        existing_set = _get_target_existing_product_ids(conn, target_category_id)
 
         linked_count = 0
         already_present_count = 0
@@ -806,15 +935,21 @@ def link_products_to_category(
                 text("INSERT IGNORE INTO product_categories (product_id, category_id) VALUES (:pid, :tcid)"),
                 {"pid": pid, "tcid": target_category_id},
             )
+            existing_set.add(pid)
             linked_count += 1
+
+    if source is not None:
+        base_msg = f"Linked {linked_count} product(s) from '{source['name']}' into '{target['name']}'"
+    else:
+        base_msg = f"Linked {linked_count} selected product(s) into '{target['name']}'"
 
     return {
         "success": True,
         "linked_count": linked_count,
         "already_present_count": already_present_count,
         "target_category_name": target["name"],
-        "source_category_name": source["name"],
-        "message": f"Linked {linked_count} product(s) from '{source['name']}' into '{target['name']}'"
+        "source_category_name": source["name"] if source is not None else "",
+        "message": base_msg
         + (f" ({already_present_count} already linked)" if already_present_count else ""),
     }
 

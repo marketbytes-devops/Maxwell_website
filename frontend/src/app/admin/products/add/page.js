@@ -611,7 +611,7 @@ export default function AddProductPage() {
             targetCategoryId={activeSelectedCategory.id}
             targetCategoryName={activeSelectedCategory.name}
             targetCategoryPath={categoryPathPreview}
-            compactWhenNoExactMatch={true}
+            compactWhenNoExactMatch={false}
           />
         )}
 
