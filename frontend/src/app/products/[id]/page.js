@@ -144,7 +144,7 @@ export default function ProductDetailPage({ params }) {
             </>
           )}
           <span>/</span>
-          <span className="text-gray-900 font-medium">{product.name || product.model_no}</span>
+          <span className="text-gray-900 font-medium">{product.model_no || product.name}</span>
         </nav>
       </div>
 
@@ -160,7 +160,7 @@ export default function ProductDetailPage({ params }) {
             <div className="w-full max-w-[560px] h-[360px] sm:h-[460px] bg-white rounded-2xl border border-gray-200/80 p-3 sm:p-4 flex items-center justify-center shadow-xs overflow-hidden group">
               <img
                 src={activeImage || product.image_url}
-                alt={product.name}
+                alt={product.model_no || product.name}
                 className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-md"
                 onError={(e) => {
                   e.currentTarget.src = "/products/freezer/main_view.png";
@@ -200,22 +200,13 @@ export default function ProductDetailPage({ params }) {
           {/* RIGHT COLUMN: MODEL TITLE, SPECIFICATIONS, ENQUIRY CTA   */}
           {/* ========================================================= */}
           <div className="lg:col-span-6 flex flex-col justify-start">
-            {/* Product Heading */}
+            {/* Product Heading (Model Number primary) */}
             <h1
-              className="text-3xl sm:text-4xl lg:text-[40px] font-bold text-[#1F2937] tracking-tight leading-tight mb-2"
+              className="text-3xl sm:text-4xl lg:text-[40px] font-bold text-[#1F2937] tracking-tight leading-tight mb-4"
               style={{ fontFamily: "'Roboto', sans-serif" }}
             >
-              {product.name || product.model_no}
+              {product.model_no || product.name}
             </h1>
-
-            {/* Model Number Badge if distinct from Title */}
-            {product.model_no && product.name && product.model_no.toLowerCase() !== product.name.toLowerCase() && (
-              <div className="mb-4">
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 font-mono">
-                  Model: {product.model_no}
-                </span>
-              </div>
-            )}
 
             {/* Product Description - Rendered when present (e.g. for Trufrost / Butler) */}
             {product.description && product.description.trim() && (
@@ -259,7 +250,7 @@ export default function ProductDetailPage({ params }) {
               )}
             </div>
 
-            {/* Action Buttons: Add to Cart, Enquiry, and Download Brochure */}
+            {/* Action Buttons: Add to Cart and Enquiry */}
             <div className="mb-6 flex flex-wrap items-center gap-3">
               {/* Add to Cart Button */}
               <button
@@ -295,40 +286,6 @@ export default function ProductDetailPage({ params }) {
               >
                 Enquiry
               </button>
-
-              {/* Download Brochure Button */}
-              {product.brochure_url ? (
-                <a
-                  href={product.brochure_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download
-                  className="h-[46px] px-6 rounded-[60px] border-2 border-[#04940B] text-[#04940B] hover:bg-[#04940B] hover:text-white active:scale-[0.98] text-[15px] font-medium flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs whitespace-nowrap"
-                  style={{ fontFamily: "'Roboto', sans-serif" }}
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                  Download Brochure
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => alert("Brochure for this model will be available soon. Please click Enquiry to request specifications.")}
-                  className="h-[46px] px-6 rounded-[60px] border-2 border-gray-300 text-gray-500 hover:border-gray-400 hover:text-gray-700 active:scale-[0.98] text-[15px] font-medium flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xs whitespace-nowrap"
-                  style={{ fontFamily: "'Roboto', sans-serif" }}
-                  title="No brochure uploaded yet"
-                >
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="7 10 12 15 17 10" />
-                    <line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                  Download Brochure
-                </button>
-              )}
             </div>
 
             {/* Categories & Tags Metadata */}
@@ -381,7 +338,7 @@ export default function ProductDetailPage({ params }) {
                 <h3 className="text-xl font-bold text-gray-900">Enquiry Received!</h3>
                 <p className="text-sm text-gray-600">
                   Thank you! Our sales team will get in touch with pricing and availability for{" "}
-                  <span className="font-semibold text-gray-900">{product.name || product.model_no}</span> shortly.
+                  <span className="font-semibold text-gray-900">{product.model_no || product.name}</span> shortly.
                 </p>
               </div>
             ) : (
@@ -391,7 +348,7 @@ export default function ProductDetailPage({ params }) {
                     Direct Equipment Enquiry
                   </span>
                   <h3 className="text-2xl font-bold text-gray-900">
-                    Enquire for {product.name || product.model_no}
+                    Enquire for {product.model_no || product.name}
                   </h3>
                   <p className="text-xs text-gray-500 mt-1">
                     Fill in your details below and our commercial sales consultant will contact you.

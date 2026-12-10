@@ -509,6 +509,14 @@ export default function AdminDashboardPage() {
                             <span>{p.model_no || p.name}</span>
                             <span className="text-[10px] opacity-75">↗</span>
                           </Link>
+                          {p.name && p.model_no && p.name.toLowerCase() !== p.model_no.toLowerCase() && (
+                            <div
+                              className="text-[11px] text-gray-400 truncate max-w-[230px]"
+                              title={p.name}
+                            >
+                              Title: {p.name}
+                            </div>
+                          )}
                           {p.is_featured && (
                             <span className="text-[10px] bg-amber-50 text-amber-700 font-semibold px-2 py-0.5 rounded-full border border-amber-200 mt-0.5 inline-block">
                               ★ Featured

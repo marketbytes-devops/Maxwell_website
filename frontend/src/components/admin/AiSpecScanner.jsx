@@ -159,6 +159,18 @@ export default function AiSpecScanner({
   // Instant Offline Text Parser fallback
   const [showTextParser, setShowTextParser] = useState(false);
   const [pastedSpecText, setPastedSpecText] = useState("");
+  const [includeTitle, setIncludeTitle] = useState(false);
+
+  const normalizeExtractedTitle = (rawData, withTitle = includeTitle) => {
+    if (!rawData || withTitle) return rawData;
+    return {
+      ...rawData,
+      name: "",
+      all_models: Array.isArray(rawData.all_models)
+        ? rawData.all_models.map((m) => ({ ...m, name: "" }))
+        : [],
+    };
+  };
 
   const scannerId = useId();
   const fileInputRef = useRef(null);
@@ -265,8 +277,8 @@ export default function AiSpecScanner({
         throw new Error(result.error || "Failed to scan specification sheet.");
       }
 
-      const data = result.data;
-      setExtractedData(data);
+      const data = normalizeExtractedTitle(result.data, includeTitle);
+      setExtractedData(result.data);
       setSelectedModelIdx(0);
 
       // Auto-apply to form
@@ -319,8 +331,9 @@ export default function AiSpecScanner({
 
   const handleParseTextLocally = () => {
     if (!pastedSpecText.trim()) return;
-    const parsed = parseSpecTextLocally(pastedSpecText, currentModelNo);
-    setExtractedData(parsed);
+    const rawParsed = parseSpecTextLocally(pastedSpecText, currentModelNo);
+    const parsed = normalizeExtractedTitle(rawParsed, includeTitle);
+    setExtractedData(rawParsed);
     setError("");
     if (onApplyData) {
       onApplyData(parsed);
@@ -336,12 +349,15 @@ export default function AiSpecScanner({
     if (!extractedData?.all_models?.[idx]) return;
     setSelectedModelIdx(idx);
     const m = extractedData.all_models[idx];
-    const updatedData = {
-      ...extractedData,
-      model_no: m.model_no || extractedData.model_no,
-      name: m.name || extractedData.name,
-      specs: m.specs || extractedData.specs,
-    };
+    const updatedData = normalizeExtractedTitle(
+      {
+        ...extractedData,
+        model_no: m.model_no || extractedData.model_no,
+        name: m.name || extractedData.name,
+        specs: m.specs || extractedData.specs,
+      },
+      includeTitle
+    );
     if (onApplyData) {
       onApplyData(updatedData);
     }
@@ -350,7 +366,8 @@ export default function AiSpecScanner({
   // Add all detected models to form
   const handleAddAllDetectedModels = () => {
     if (onApplyAllModels && extractedData?.all_models?.length > 0) {
-      onApplyAllModels(extractedData.all_models, extractedData);
+      const prepared = normalizeExtractedTitle(extractedData, includeTitle);
+      onApplyAllModels(prepared.all_models, prepared);
       setSuccessMsg(`Added all ${extractedData.all_models.length} models to form!`);
     }
   };
@@ -427,8 +444,20 @@ export default function AiSpecScanner({
             </div>
           </div>
 
-          {/* Quick Actions: Offline Text Parser + Key Configuration */}
+          {/* Quick Actions: Title Toggle + Offline Text Parser + Key Configuration */}
           <div className="flex items-center gap-2 flex-wrap">
+            <label
+              className="text-[11px] font-medium text-gray-600 bg-white hover:bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-200 transition flex items-center gap-1.5 cursor-pointer select-none"
+              title="Off by default so only Model Number is used when scanning an image"
+            >
+              <input
+                type="checkbox"
+                checked={includeTitle}
+                onChange={(e) => setIncludeTitle(e.target.checked)}
+                className="rounded text-[#04940B] focus:ring-[#04940B]"
+              />
+              <span>Auto-fill Title</span>
+            </label>
             <button
               type="button"
               onClick={() => setShowTextParser((v) => !v)}

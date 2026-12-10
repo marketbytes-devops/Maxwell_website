@@ -182,7 +182,7 @@ export default function AddProductPage() {
       const current = next[pIdx];
 
       const newModelNo = data.model_no || current.model_no || "";
-      const newName = data.name || current.name || newModelNo || "";
+      const newName = data.name || current.name || "";
       const newDesc = data.description !== undefined ? data.description : (current.description || "");
       const newTags = data.tags || current.tags || "";
 
@@ -220,7 +220,7 @@ export default function AddProductPage() {
       next[pIdx] = {
         ...current,
         model_no: first.model_no || current.model_no,
-        name: first.name || current.name || first.model_no,
+        name: first.name || current.name || "",
         description: current.description || baseData.description || "",
         tags: current.tags || baseData.tags || "",
         specs: first.specs && first.specs.length > 0 ? first.specs : current.specs,
@@ -231,7 +231,7 @@ export default function AddProductPage() {
         const m = allModels[i];
         const newProd = createEmptyProduct();
         newProd.model_no = m.model_no || "";
-        newProd.name = m.name || m.model_no || "";
+        newProd.name = m.name || "";
         newProd.description = baseData.description || "";
         newProd.tags = baseData.tags || "";
         newProd.specs = m.specs && m.specs.length > 0 ? m.specs : current.specs.map((s) => ({ ...s, value: "" }));
@@ -721,42 +721,6 @@ export default function AddProductPage() {
                         placeholder="e.g. Freezers, Glass Top, Convection Oven"
                         value={product.tags}
                         onChange={(e) => updateProductField(pIdx, "tags", e.target.value)}
-                        className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#04940B]"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-700 mb-1.5 flex items-center justify-between">
-                        <span>Brochure PDF URL</span>
-                        <label className="text-[11px] text-[#04940B] hover:underline cursor-pointer font-medium">
-                          Upload PDF from PC
-                          <input
-                            type="file"
-                            accept="application/pdf"
-                            className="hidden"
-                            onChange={async (e) => {
-                              const file = e.target.files?.[0];
-                              if (!file) return;
-                              const fd = new FormData();
-                              fd.append("file", file);
-                              try {
-                                const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-                                const data = await res.json();
-                                if (data.urls?.[0]) {
-                                  updateProductField(pIdx, "brochure_url", data.urls[0]);
-                                }
-                              } catch (err) {
-                                alert("Failed to upload PDF brochure");
-                              }
-                            }}
-                          />
-                        </label>
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. /brochures/spec_sheet.pdf or click Upload PDF"
-                        value={product.brochure_url}
-                        onChange={(e) => updateProductField(pIdx, "brochure_url", e.target.value)}
                         className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#04940B]"
                       />
                     </div>

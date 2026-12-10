@@ -199,9 +199,13 @@ export default function ProductsPage() {
 
     // Sorting
     if (sortBy === "name-asc") {
-      result.sort((a, b) => a.name.localeCompare(b.name));
+      result.sort((a, b) =>
+        (a.model_no || a.name || "").localeCompare(b.model_no || b.name || "")
+      );
     } else if (sortBy === "name-desc") {
-      result.sort((a, b) => b.name.localeCompare(a.name));
+      result.sort((a, b) =>
+        (b.model_no || b.name || "").localeCompare(a.model_no || a.name || "")
+      );
     }
 
     return result;
@@ -697,15 +701,10 @@ export default function ProductsPage() {
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-1.5">
                                       <p className="text-xs sm:text-sm font-bold text-gray-900 truncate group-hover:text-[#04940B] transition-colors">
-                                        {p.name || p.model_no}
+                                        {p.model_no || p.name}
                                       </p>
                                     </div>
                                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                                      {p.model_no && (
-                                        <span className="text-[10px] font-mono font-semibold bg-emerald-50 text-[#04940B] px-1.5 py-0.2 rounded border border-emerald-200">
-                                          {p.model_no}
-                                        </span>
-                                      )}
                                       {p.brand && (
                                         <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.2 rounded">
                                           {p.brand}
@@ -907,26 +906,15 @@ export default function ProductsPage() {
                         <h3
                           className="font-bold text-[20px] sm:text-[22px] text-[#323334] group-hover:text-[#04940B] transition-colors leading-[120%] line-clamp-1"
                           style={{ fontFamily: "'Roboto', sans-serif" }}
-                          title={product.name || product.model_no}
+                          title={product.model_no || product.name}
                         >
-                          {product.name || product.model_no}
+                          {product.model_no || product.name}
                         </h3>
-                        {product.model_no && product.name && product.model_no.toLowerCase() !== product.name.toLowerCase() ? (
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-[11px] font-mono font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
-                              {product.model_no}
-                            </span>
-                            {product.brand && (
-                              <span className="text-xs text-gray-400 font-medium uppercase tracking-wider">
-                                {product.brand}
-                              </span>
-                            )}
-                          </div>
-                        ) : product.brand ? (
+                        {product.brand && (
                           <span className="text-xs text-gray-400 font-medium uppercase tracking-wider block mt-1">
                             {product.brand}
                           </span>
-                        ) : null}
+                        )}
                       </Link>
 
                       {/* Action Buttons: Add to Cart + Request a Quote */}
