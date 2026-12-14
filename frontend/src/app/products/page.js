@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 
 const PRICE_RANGES = [
@@ -13,72 +14,238 @@ const PRICE_RANGES = [
   { id: "250-350", label: "250$ – 350$", min: 250, max: 350 },
 ];
 
+// Keep catalog data in module memory across client navigations so Browser Back renders immediately without a blank flash
+let _publicCatalogCache = null;
+
+function collectSubcategoryIds(catNode) {
+  let ids = [catNode.id];
+  if (catNode.children && catNode.children.length > 0) {
+    for (const child of catNode.children) {
+      ids = ids.concat(collectSubcategoryIds(child));
+    }
+  }
+  return ids;
+}
+
+function findCategoryPathById(nodes, targetId) {
+  for (const n of nodes) {
+    if (n.id === targetId) return [n];
+    if (n.children && n.children.length > 0) {
+      const subPath = findCategoryPathById(n.children, targetId);
+      if (subPath) return [n, ...subPath];
+    }
+  }
+  return null;
+}
+
+function ProductsCatalogSkeleton() {
+  return (
+    <div className="w-full bg-white flex flex-col min-h-screen">
+      <div className="w-full py-10 flex justify-center px-4">
+        <div className="w-full max-w-[733px] h-[55px] rounded-[35px] bg-gray-100 animate-pulse" />
+      </div>
+      <div className="w-full h-[220px] md:h-[300px] bg-gray-200 animate-pulse mb-10" />
+      <div className="w-full max-w-[1728px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-[80px] pb-24 flex flex-col lg:flex-row gap-8 xl:gap-14">
+        <div className="w-full lg:w-[320px] space-y-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="h-12 rounded-xl bg-gray-100 animate-pulse" />
+          ))}
+        </div>
+        <div className="flex-1 grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6 xl:gap-8">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div key={idx} className="w-full h-[460px] rounded-[12px] bg-gray-100 animate-pulse" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ProductsPage() {
+  return (
+    <Suspense fallback={<ProductsCatalogSkeleton />}>
+      <ProductsCatalogContent />
+    </Suspense>
+  );
+}
+
+function ProductsCatalogContent() {
   const { addToCart } = useCart();
-  const [searchQuery, setSearchQuery] = useState("");
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
-  // Brands list from API
-  const [brands, setBrands] = useState([]);
-  // All categories tree from API
-  const [allCategoriesTree, setAllCategoriesTree] = useState([]);
+  const urlBrandIdRaw = searchParams.get("brand_id");
+  const urlBrandName = searchParams.get("brand") || "";
+  const urlCategoryIdRaw = searchParams.get("category_id");
+  const urlQuery = searchParams.get("q") || "";
+  const urlSort = searchParams.get("sort") || "featured";
 
-  // Selection states
-  const [selectedBrandId, setSelectedBrandId] = useState(null); // null = All
-  const [activeCategoryId, setActiveCategoryId] = useState(null);
+  // Brands list, category tree, and products (hydrated immediately from cache when returning via Browser Back)
+  const [brands, setBrands] = useState(() => _publicCatalogCache?.brands || []);
+  const [allCategoriesTree, setAllCategoriesTree] = useState(
+    () => _publicCatalogCache?.allCategoriesTree || []
+  );
+  const [products, setProducts] = useState(() => _publicCatalogCache?.products || []);
+  const [loading, setLoading] = useState(() => !_publicCatalogCache);
+
+  const [searchQuery, setSearchQuery] = useState(urlQuery);
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+  if (urlQuery !== prevUrlQuery) {
+    setPrevUrlQuery(urlQuery);
+    setSearchQuery(urlQuery);
+  }
+
   const [expandedCategories, setExpandedCategories] = useState({});
-
   const [selectedPrices, setSelectedPrices] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [wishlist, setWishlist] = useState([]);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
-  const [sortBy, setSortBy] = useState("featured");
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const searchContainerRef = useRef(null);
 
-  // 1. Fetch Brands, All Categories Tree, and Products on Mount
+  const activeCategoryId = useMemo(() => {
+    if (!urlCategoryIdRaw) return null;
+    const n = Number(urlCategoryIdRaw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }, [urlCategoryIdRaw]);
+
+  const activeCategoryChain = useMemo(() => {
+    if (!activeCategoryId || allCategoriesTree.length === 0) return null;
+    return findCategoryPathById(allCategoriesTree, activeCategoryId);
+  }, [activeCategoryId, allCategoriesTree]);
+
+  const selectedBrandId = useMemo(() => {
+    if (urlBrandIdRaw) {
+      const n = Number(urlBrandIdRaw);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    if (urlBrandName && brands.length > 0) {
+      const match = brands.find(
+        (b) => (b.name || "").toLowerCase() === urlBrandName.toLowerCase()
+      );
+      if (match) return match.id;
+    }
+    if (activeCategoryChain && activeCategoryChain.length > 0 && activeCategoryChain[0].brand_id) {
+      return activeCategoryChain[0].brand_id;
+    }
+    return null;
+  }, [urlBrandIdRaw, urlBrandName, brands, activeCategoryChain]);
+
+  const sortBy = urlSort || "featured";
+
+  const updateUrlFilters = useCallback(
+    (overrides = {}) => {
+      if (typeof window === "undefined") return;
+      const nextParams = new URLSearchParams(searchParams.toString());
+
+      const hasBrandOverride = Object.prototype.hasOwnProperty.call(overrides, "brandId");
+      const nextBrandId = hasBrandOverride ? overrides.brandId : selectedBrandId;
+      nextParams.delete("brand");
+      if (nextBrandId !== null && nextBrandId !== undefined) {
+        nextParams.set("brand_id", String(nextBrandId));
+      } else {
+        nextParams.delete("brand_id");
+      }
+
+      const hasCategoryOverride = Object.prototype.hasOwnProperty.call(overrides, "categoryId");
+      const nextCategoryId = hasCategoryOverride ? overrides.categoryId : activeCategoryId;
+      if (nextCategoryId !== null && nextCategoryId !== undefined) {
+        nextParams.set("category_id", String(nextCategoryId));
+      } else {
+        nextParams.delete("category_id");
+      }
+
+      const hasQOverride = Object.prototype.hasOwnProperty.call(overrides, "q");
+      const nextQ = hasQOverride ? overrides.q : searchQuery;
+      if (nextQ && nextQ.trim()) {
+        nextParams.set("q", nextQ.trim());
+      } else {
+        nextParams.delete("q");
+      }
+
+      const hasSortOverride = Object.prototype.hasOwnProperty.call(overrides, "sort");
+      const nextSort = hasSortOverride ? overrides.sort : sortBy;
+      if (nextSort && nextSort !== "featured") {
+        nextParams.set("sort", nextSort);
+      } else {
+        nextParams.delete("sort");
+      }
+
+      const qs = nextParams.toString();
+      const targetUrl = qs ? `${pathname}?${qs}` : pathname;
+      window.history.replaceState(window.history.state, "", targetUrl);
+    },
+    [pathname, searchParams, selectedBrandId, activeCategoryId, searchQuery, sortBy]
+  );
+
+  // 1. Fetch Brands, All Categories Tree, and Products on Mount (and refresh quietly if cached)
   useEffect(() => {
+    let cancelled = false;
     async function loadInitial() {
       try {
         const timestamp = Date.now();
         const [bRes, cRes, pRes] = await Promise.allSettled([
-          fetch(`/api/brands?t=${timestamp}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(r))),
-          fetch(`/api/categories?as_tree=true&t=${timestamp}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(r))),
-          fetch(`/api/products?t=${timestamp}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(r))),
+          fetch(`/api/brands?t=${timestamp}`, { cache: "no-store" }).then((r) =>
+            r.ok ? r.json() : Promise.reject(r)
+          ),
+          fetch(`/api/categories?as_tree=true&t=${timestamp}`, { cache: "no-store" }).then((r) =>
+            r.ok ? r.json() : Promise.reject(r)
+          ),
+          fetch(`/api/products?t=${timestamp}`, { cache: "no-store" }).then((r) =>
+            r.ok ? r.json() : Promise.reject(r)
+          ),
         ]);
+
+        if (cancelled) return;
+
+        let nextBrands = _publicCatalogCache?.brands || [];
+        let nextTree = _publicCatalogCache?.allCategoriesTree || [];
+        let nextProducts = _publicCatalogCache?.products || [];
 
         if (bRes.status === "fulfilled" && bRes.value?.brands) {
           const rawBrands = bRes.value.brands || [];
-          const sortedBrands = [...rawBrands].sort((a, b) => {
+          nextBrands = [...rawBrands].sort((a, b) => {
             const aName = (a.name || "").toLowerCase();
             const bName = (b.name || "").toLowerCase();
             if (aName === "western") return -1;
             if (bName === "western") return 1;
             return aName.localeCompare(bName);
           });
-          setBrands(sortedBrands);
+          setBrands(nextBrands);
         } else if (bRes.status === "rejected") {
           console.warn("Failed to load brands:", bRes.reason);
         }
 
         if (cRes.status === "fulfilled" && cRes.value?.categories) {
-          setAllCategoriesTree(cRes.value.categories || []);
+          nextTree = cRes.value.categories || [];
+          setAllCategoriesTree(nextTree);
         } else if (cRes.status === "rejected") {
           console.warn("Failed to load categories:", cRes.reason);
         }
 
         if (pRes.status === "fulfilled" && pRes.value?.products) {
-          setProducts(pRes.value.products || []);
+          nextProducts = pRes.value.products || [];
+          setProducts(nextProducts);
         } else if (pRes.status === "rejected") {
           console.warn("Failed to load products:", pRes.reason);
+        }
+
+        if (nextBrands.length > 0 || nextTree.length > 0 || nextProducts.length > 0) {
+          _publicCatalogCache = {
+            brands: nextBrands,
+            allCategoriesTree: nextTree,
+            products: nextProducts,
+          };
         }
       } catch (err) {
         console.error("Failed to load catalog data:", err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     loadInitial();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Map categories grouped by Brand ID
@@ -94,54 +261,42 @@ export default function ProductsPage() {
     return map;
   }, [allCategoriesTree]);
 
+  // Auto-expand ancestor path leading to activeCategoryId
+  const activeAncestorIds = useMemo(() => {
+    if (!activeCategoryChain) return new Set();
+    return new Set(activeCategoryChain.map((node) => node.id));
+  }, [activeCategoryChain]);
+
   // Handle clicking a Brand item in the list
   const handleBrandClick = (brandId) => {
     if (selectedBrandId === brandId) {
-      // Collapse / unselect
-      setSelectedBrandId(null);
-      setActiveCategoryId(null);
+      updateUrlFilters({ brandId: null, categoryId: null });
     } else {
-      setSelectedBrandId(brandId);
-      setActiveCategoryId(null);
+      updateUrlFilters({ brandId, categoryId: null });
     }
   };
 
   // Toggle subcategory expansion
   const toggleSubcategoryExpand = (catId, e) => {
     e.stopPropagation();
-    setExpandedCategories((prev) => ({
-      ...prev,
-      [catId]: !prev[catId],
-    }));
-  };
-
-  // Helper: Get all descendant IDs of a category node
-  const getSubcategoryIds = (catNode) => {
-    let ids = [catNode.id];
-    if (catNode.children && catNode.children.length > 0) {
-      for (const child of catNode.children) {
-        ids = ids.concat(getSubcategoryIds(child));
-      }
-    }
-    return ids;
+    setExpandedCategories((prev) => {
+      const currentExpanded = prev[catId] ?? activeAncestorIds.has(catId);
+      return {
+        ...prev,
+        [catId]: !currentExpanded,
+      };
+    });
   };
 
   // Find targeted category IDs
   const targetCategoryIds = useMemo(() => {
     if (!activeCategoryId) return null;
-    const findNode = (nodes) => {
-      for (const n of nodes) {
-        if (n.id === activeCategoryId) return n;
-        if (n.children && n.children.length > 0) {
-          const found = findNode(n.children);
-          if (found) return found;
-        }
-      }
-      return null;
-    };
-    const node = findNode(allCategoriesTree);
-    return node ? getSubcategoryIds(node) : [activeCategoryId];
-  }, [activeCategoryId, allCategoriesTree]);
+    if (activeCategoryChain && activeCategoryChain.length > 0) {
+      const targetNode = activeCategoryChain[activeCategoryChain.length - 1];
+      return collectSubcategoryIds(targetNode);
+    }
+    return [activeCategoryId];
+  }, [activeCategoryId, activeCategoryChain]);
 
   // Filtered & Sorted Products
   const filteredProducts = useMemo(() => {
@@ -257,20 +412,26 @@ export default function ProductsPage() {
 
   // Handle selecting an item from the search dropdown
   const handleSelectSuggestion = (p) => {
-    setSearchQuery(p.model_no || p.name);
-    // If current selected brand or category filter excludes this product, reset them so it's visible in the catalog
-    if (selectedBrandId !== null && p.brand_id && p.brand_id !== selectedBrandId) {
-      setSelectedBrandId(null);
-    }
+    const qVal = p.model_no || p.name;
+    setSearchQuery(qVal);
     const prodCids =
       Array.isArray(p.category_ids) && p.category_ids.length > 0
         ? p.category_ids
         : p.category_id
         ? [p.category_id]
         : [];
-    if (activeCategoryId !== null && prodCids.length > 0 && !prodCids.some((cid) => targetCategoryIds?.includes(cid))) {
-      setActiveCategoryId(null);
+    const overrides = { q: qVal };
+    if (selectedBrandId !== null && p.brand_id && p.brand_id !== selectedBrandId) {
+      overrides.brandId = null;
     }
+    if (
+      activeCategoryId !== null &&
+      prodCids.length > 0 &&
+      !prodCids.some((cid) => targetCategoryIds?.includes(cid))
+    ) {
+      overrides.categoryId = null;
+    }
+    updateUrlFilters(overrides);
     setIsSearchDropdownOpen(false);
   };
 
@@ -292,7 +453,7 @@ export default function ProductsPage() {
   const renderCategoryNode = (cat, depth = 0) => {
     const isSelected = activeCategoryId === cat.id;
     const hasChildren = cat.children && cat.children.length > 0;
-    const isExpanded = !!expandedCategories[cat.id];
+    const isExpanded = expandedCategories[cat.id] ?? activeAncestorIds.has(cat.id);
 
     return (
       <li key={cat.id} className="border-b border-gray-100/60 pb-1.5 last:border-b-0">
@@ -300,7 +461,7 @@ export default function ProductsPage() {
           onClick={(e) => {
             e.stopPropagation();
             const willSelect = activeCategoryId !== cat.id;
-            setActiveCategoryId(willSelect ? cat.id : null);
+            updateUrlFilters({ categoryId: willSelect ? cat.id : null });
             if (hasChildren && willSelect) {
               setExpandedCategories((prev) => ({ ...prev, [cat.id]: true }));
             }
@@ -367,7 +528,10 @@ export default function ProductsPage() {
       {/* 1. TOP SEARCH SECTION */}
       <section className="w-full py-8 md:py-12 bg-white flex justify-center px-4">
         <form
-          onSubmit={(e) => e.preventDefault()}
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateUrlFilters({ q: searchQuery });
+          }}
           className="w-full max-w-[733px] flex flex-col sm:flex-row items-center gap-[6px]"
           style={{ minHeight: "55.24px" }}
         >
@@ -398,7 +562,10 @@ export default function ProductsPage() {
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("");
+                  updateUrlFilters({ q: "" });
+                }}
                 className="text-gray-400 hover:text-gray-600 text-sm px-1 cursor-pointer"
               >
                 ✕
@@ -474,8 +641,7 @@ export default function ProductsPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedBrandId(null);
-                    setActiveCategoryId(null);
+                    updateUrlFilters({ brandId: null, categoryId: null });
                   }}
                   className="text-xs text-[#04940B] hover:underline font-semibold"
                 >
@@ -490,8 +656,7 @@ export default function ProductsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedBrandId(null);
-                  setActiveCategoryId(null);
+                  updateUrlFilters({ brandId: null, categoryId: null });
                 }}
                 className={`w-full text-left py-2.5 px-3 rounded-xl text-[16px] font-medium transition-all cursor-pointer flex items-center justify-between border ${
                   selectedBrandId === null
@@ -605,7 +770,10 @@ export default function ProductsPage() {
                       Filter: &ldquo;{searchQuery}&rdquo;
                       <button
                         type="button"
-                        onClick={() => setSearchQuery("")}
+                        onClick={() => {
+                          setSearchQuery("");
+                          updateUrlFilters({ q: "" });
+                        }}
                         className="hover:text-red-500 cursor-pointer ml-0.5 text-xs font-bold leading-none"
                         title="Clear filter"
                       >
@@ -646,6 +814,7 @@ export default function ProductsPage() {
                       onFocus={() => setIsSearchDropdownOpen(true)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
+                          updateUrlFilters({ q: searchQuery });
                           setIsSearchDropdownOpen(false);
                         }
                       }}
@@ -657,6 +826,7 @@ export default function ProductsPage() {
                         type="button"
                         onClick={() => {
                           setSearchQuery("");
+                          updateUrlFilters({ q: "" });
                           setIsSearchDropdownOpen(false);
                         }}
                         className="absolute right-2.5 text-gray-400 hover:text-gray-600 text-xs w-4 h-4 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer transition-colors"
@@ -760,6 +930,7 @@ export default function ProductsPage() {
                               type="button"
                               onClick={() => {
                                 setSearchQuery("");
+                                updateUrlFilters({ q: "" });
                                 setIsSearchDropdownOpen(false);
                               }}
                               className="mt-2 text-xs font-medium text-[#04940B] hover:underline cursor-pointer"
@@ -806,7 +977,7 @@ export default function ProductsPage() {
                   </span>
                   <select
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value)}
+                    onChange={(e) => updateUrlFilters({ sort: e.target.value })}
                     className="text-xs sm:text-sm font-medium bg-white border border-gray-200 rounded-lg px-2.5 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#04940B]/25 focus:border-[#04940B] cursor-pointer shadow-2xs"
                   >
                     <option value="featured">Featured</option>
@@ -817,8 +988,17 @@ export default function ProductsPage() {
               </div>
             </div>
 
-            {/* Empty State */}
-            {filteredProducts.length === 0 && !loading && (
+            {/* Loading State (prevents blank space above footer on cold load) */}
+            {loading && products.length === 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6 xl:gap-8 justify-items-center min-h-[520px]">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="w-full max-w-[389px] h-[499px] bg-gray-100 rounded-[12px] animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : filteredProducts.length === 0 ? (
               <div className="w-full py-20 text-center bg-gray-50 rounded-2xl border border-dashed border-gray-200">
                 <p className="text-lg font-medium text-gray-700 mb-2 font-roboto">
                   No products found matching your filters.
@@ -826,17 +1006,16 @@ export default function ProductsPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    setSelectedBrandId(null);
-                    setActiveCategoryId(null);
                     setSearchQuery("");
                     setSelectedPrices([]);
+                    updateUrlFilters({ brandId: null, categoryId: null, q: "" });
                   }}
-                  className="text-sm font-semibold text-[#04940B] hover:underline"
+                  className="text-sm font-semibold text-[#04940B] hover:underline cursor-pointer"
                 >
                   Reset all filters
                 </button>
               </div>
-            )}
+            ) : null}
 
             {/* PRODUCT CARDS GRID */}
             <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6 xl:gap-8 justify-items-center">
@@ -875,6 +1054,7 @@ export default function ProductsPage() {
                     {/* Product Image */}
                     <Link
                       href={`/products/${product.id}`}
+                      onClick={() => updateUrlFilters({ q: searchQuery })}
                       className="w-full h-[320px] flex items-center justify-center mx-auto overflow-hidden my-auto p-2 cursor-pointer group"
                     >
                       {product.image_url ? (
@@ -901,6 +1081,7 @@ export default function ProductsPage() {
                     <div className="w-full space-y-3 pt-1">
                       <Link
                         href={`/products/${product.id}`}
+                        onClick={() => updateUrlFilters({ q: searchQuery })}
                         className="block cursor-pointer group"
                       >
                         <h3
@@ -949,6 +1130,7 @@ export default function ProductsPage() {
 
                         <Link
                           href={`/products/${product.id}`}
+                          onClick={() => updateUrlFilters({ q: searchQuery })}
                           className="w-full h-[40px] px-2 rounded-[60px] border border-[#04940B] text-[#04940B] hover:bg-[#04940B]/5 active:scale-[0.98] transition-all flex items-center justify-center cursor-pointer shadow-xs"
                         >
                           <span

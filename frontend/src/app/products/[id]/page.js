@@ -120,32 +120,77 @@ export default function ProductDetailPage({ params }) {
 
       {/* Breadcrumb Navigation */}
       <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-12 py-4">
-        <nav className="flex items-center gap-2 text-xs sm:text-sm text-gray-500 font-roboto flex-wrap">
-          <Link href="/" className="hover:text-[#04940B] transition">Home</Link>
-          <span>/</span>
-          <Link href="/products" className="hover:text-[#04940B] transition">Products</Link>
-          {product.brand && (
-            <>
+        {(() => {
+          const brandQuery = product.brand_id
+            ? `brand_id=${product.brand_id}`
+            : product.brand
+            ? `brand=${encodeURIComponent(product.brand)}`
+            : "";
+          const brandHref = brandQuery ? `/products?${brandQuery}` : "/products";
+
+          return (
+            <nav className="flex items-center gap-2 text-xs sm:text-sm text-gray-500 font-roboto flex-wrap">
+              <Link href="/" className="hover:text-[#04940B] hover:underline transition">
+                Home
+              </Link>
               <span>/</span>
-              <span className="text-gray-600 font-medium">{product.brand}</span>
-            </>
-          )}
-          {product.breadcrumb && product.breadcrumb.length > 0 ? (
-            product.breadcrumb.map((crumb) => (
-              <span key={crumb.id} className="flex items-center gap-2">
-                <span>/</span>
-                <span className="text-gray-500 capitalize">{crumb.name}</span>
-              </span>
-            ))
-          ) : (
-            <>
+              <Link href="/products" className="hover:text-[#04940B] hover:underline transition">
+                Products
+              </Link>
+              {product.brand && (
+                <>
+                  <span>/</span>
+                  <Link
+                    href={brandHref}
+                    className="text-gray-600 hover:text-[#04940B] hover:underline font-medium transition"
+                  >
+                    {product.brand}
+                  </Link>
+                </>
+              )}
+              {product.breadcrumb && product.breadcrumb.length > 0 ? (
+                product.breadcrumb.map((crumb) => {
+                  const crumbHref = brandQuery
+                    ? `/products?${brandQuery}&category_id=${crumb.id}`
+                    : `/products?category_id=${crumb.id}`;
+                  return (
+                    <span key={crumb.id} className="flex items-center gap-2">
+                      <span>/</span>
+                      <Link
+                        href={crumbHref}
+                        className="text-gray-500 hover:text-[#04940B] hover:underline capitalize transition"
+                      >
+                        {crumb.name}
+                      </Link>
+                    </span>
+                  );
+                })
+              ) : (
+                <>
+                  <span>/</span>
+                  {product.category_id ? (
+                    <Link
+                      href={
+                        brandQuery
+                          ? `/products?${brandQuery}&category_id=${product.category_id}`
+                          : `/products?category_id=${product.category_id}`
+                      }
+                      className="text-gray-500 hover:text-[#04940B] hover:underline capitalize transition"
+                    >
+                      {product.category_name || "Equipment"}
+                    </Link>
+                  ) : (
+                    <span className="text-gray-400 capitalize">
+                      {product.category_name || "Equipment"}
+                    </span>
+                  )}
+                </>
+              )}
               <span>/</span>
-              <span className="text-gray-400 capitalize">{product.category_name || "Equipment"}</span>
-            </>
-          )}
-          <span>/</span>
-          <span className="text-gray-900 font-medium">{product.model_no || product.name}</span>
-        </nav>
+              <span className="text-gray-900 font-medium">{product.model_no || product.name}</span>
+            </nav>
+          );
+        })()}
       </div>
 
       {/* 2. MAIN PRODUCT SECTION (Two Columns: Left Gallery + Right Specs) */}
