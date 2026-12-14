@@ -79,6 +79,7 @@ function ProductsCatalogContent() {
   const urlCategoryIdRaw = searchParams.get("category_id");
   const urlQuery = searchParams.get("q") || "";
   const urlSort = searchParams.get("sort") || "featured";
+  const searchStr = searchParams.toString();
 
   // Brands list, category tree, and products (hydrated immediately from cache when returning via Browser Back)
   const [brands, setBrands] = useState(() => _publicCatalogCache?.brands || []);
@@ -88,11 +89,27 @@ function ProductsCatalogContent() {
   const [products, setProducts] = useState(() => _publicCatalogCache?.products || []);
   const [loading, setLoading] = useState(() => !_publicCatalogCache);
 
+  const [selectedBrandIdState, setSelectedBrandIdState] = useState(() => {
+    const n = Number(urlBrandIdRaw);
+    return urlBrandIdRaw && Number.isFinite(n) && n > 0 ? n : null;
+  });
+  const [activeCategoryIdState, setActiveCategoryIdState] = useState(() => {
+    const n = Number(urlCategoryIdRaw);
+    return urlCategoryIdRaw && Number.isFinite(n) && n > 0 ? n : null;
+  });
+  const [sortByState, setSortByState] = useState(urlSort || "featured");
   const [searchQuery, setSearchQuery] = useState(urlQuery);
-  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
-  if (urlQuery !== prevUrlQuery) {
-    setPrevUrlQuery(urlQuery);
+
+  // Keep React state in sync whenever Next.js searchParams changes (Back/Forward, breadcrumb Links, Header reset)
+  const [prevSearchStr, setPrevSearchStr] = useState(searchStr);
+  if (searchStr !== prevSearchStr) {
+    setPrevSearchStr(searchStr);
+    const nb = Number(urlBrandIdRaw);
+    const nc = Number(urlCategoryIdRaw);
+    setSelectedBrandIdState(urlBrandIdRaw && Number.isFinite(nb) && nb > 0 ? nb : null);
+    setActiveCategoryIdState(urlCategoryIdRaw && Number.isFinite(nc) && nc > 0 ? nc : null);
     setSearchQuery(urlQuery);
+    setSortByState(urlSort || "featured");
   }
 
   const [expandedCategories, setExpandedCategories] = useState({});
@@ -102,11 +119,7 @@ function ProductsCatalogContent() {
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const searchContainerRef = useRef(null);
 
-  const activeCategoryId = useMemo(() => {
-    if (!urlCategoryIdRaw) return null;
-    const n = Number(urlCategoryIdRaw);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  }, [urlCategoryIdRaw]);
+  const activeCategoryId = activeCategoryIdState;
 
   const activeCategoryChain = useMemo(() => {
     if (!activeCategoryId || allCategoriesTree.length === 0) return null;
@@ -114,9 +127,8 @@ function ProductsCatalogContent() {
   }, [activeCategoryId, allCategoriesTree]);
 
   const selectedBrandId = useMemo(() => {
-    if (urlBrandIdRaw) {
-      const n = Number(urlBrandIdRaw);
-      if (Number.isFinite(n) && n > 0) return n;
+    if (selectedBrandIdState !== null) {
+      return selectedBrandIdState;
     }
     if (urlBrandName && brands.length > 0) {
       const match = brands.find(
@@ -128,17 +140,36 @@ function ProductsCatalogContent() {
       return activeCategoryChain[0].brand_id;
     }
     return null;
-  }, [urlBrandIdRaw, urlBrandName, brands, activeCategoryChain]);
+  }, [selectedBrandIdState, urlBrandName, brands, activeCategoryChain]);
 
-  const sortBy = urlSort || "featured";
+  const sortBy = sortByState || "featured";
 
   const updateUrlFilters = useCallback(
     (overrides = {}) => {
-      if (typeof window === "undefined") return;
-      const nextParams = new URLSearchParams(searchParams.toString());
-
       const hasBrandOverride = Object.prototype.hasOwnProperty.call(overrides, "brandId");
       const nextBrandId = hasBrandOverride ? overrides.brandId : selectedBrandId;
+      if (hasBrandOverride) {
+        setSelectedBrandIdState(nextBrandId ?? null);
+      }
+
+      const hasCategoryOverride = Object.prototype.hasOwnProperty.call(overrides, "categoryId");
+      const nextCategoryId = hasCategoryOverride ? overrides.categoryId : activeCategoryId;
+      if (hasCategoryOverride) {
+        setActiveCategoryIdState(nextCategoryId ?? null);
+      }
+
+      const hasQOverride = Object.prototype.hasOwnProperty.call(overrides, "q");
+      const nextQ = hasQOverride ? overrides.q : searchQuery;
+
+      const hasSortOverride = Object.prototype.hasOwnProperty.call(overrides, "sort");
+      const nextSort = hasSortOverride ? overrides.sort : sortBy;
+      if (hasSortOverride) {
+        setSortByState(nextSort || "featured");
+      }
+
+      if (typeof window === "undefined") return;
+      const nextParams = new URLSearchParams(window.location.search);
+
       nextParams.delete("brand");
       if (nextBrandId !== null && nextBrandId !== undefined) {
         nextParams.set("brand_id", String(nextBrandId));
@@ -146,24 +177,18 @@ function ProductsCatalogContent() {
         nextParams.delete("brand_id");
       }
 
-      const hasCategoryOverride = Object.prototype.hasOwnProperty.call(overrides, "categoryId");
-      const nextCategoryId = hasCategoryOverride ? overrides.categoryId : activeCategoryId;
       if (nextCategoryId !== null && nextCategoryId !== undefined) {
         nextParams.set("category_id", String(nextCategoryId));
       } else {
         nextParams.delete("category_id");
       }
 
-      const hasQOverride = Object.prototype.hasOwnProperty.call(overrides, "q");
-      const nextQ = hasQOverride ? overrides.q : searchQuery;
       if (nextQ && nextQ.trim()) {
         nextParams.set("q", nextQ.trim());
       } else {
         nextParams.delete("q");
       }
 
-      const hasSortOverride = Object.prototype.hasOwnProperty.call(overrides, "sort");
-      const nextSort = hasSortOverride ? overrides.sort : sortBy;
       if (nextSort && nextSort !== "featured") {
         nextParams.set("sort", nextSort);
       } else {
@@ -172,9 +197,10 @@ function ProductsCatalogContent() {
 
       const qs = nextParams.toString();
       const targetUrl = qs ? `${pathname}?${qs}` : pathname;
-      window.history.replaceState(window.history.state, "", targetUrl);
+      // Pass null as state per Next.js App Router docs so searchParams/router sync works without reload
+      window.history.replaceState(null, "", targetUrl);
     },
-    [pathname, searchParams, selectedBrandId, activeCategoryId, searchQuery, sortBy]
+    [pathname, selectedBrandId, activeCategoryId, searchQuery, sortBy]
   );
 
   // 1. Fetch Brands, All Categories Tree, and Products on Mount (and refresh quietly if cached)
