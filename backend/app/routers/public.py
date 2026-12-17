@@ -31,6 +31,136 @@ class EnquiryCreate(BaseModel):
     items: list[EnquiryItemInput] = Field(default_factory=list)
 
 
+def _escape_like(value: str) -> str:
+    """Escape SQL LIKE wildcards using '|' as the escape character."""
+    return value.replace("|", "||").replace("%", "|%").replace("_", "|_")
+
+
+@router.get("/search")
+def global_site_search(
+    q: str = Query(default=""),
+    limit: int = Query(default=8, ge=1, le=20),
+):
+    """Fast lightweight search across brands, categories, and products for navbar autocomplete."""
+    query_text = " ".join((q or "").strip().lower().split())
+    if not query_text:
+        return {"success": True, "brands": [], "categories": [], "products": []}
+
+    init_db()
+    escaped = _escape_like(query_text)
+    params = {
+        "prefix": f"{escaped}%",
+        "contains": f"%{escaped}%",
+        "limit": limit,
+    }
+
+    engine = get_engine()
+    with engine.connect() as conn:
+        brand_rows = conn.execute(
+            text(
+                """
+                SELECT id, name
+                FROM brands
+                WHERE LOWER(name) LIKE :contains ESCAPE '|'
+                ORDER BY
+                    CASE WHEN LOWER(name) LIKE :prefix ESCAPE '|' THEN 0 ELSE 1 END,
+                    name ASC
+                LIMIT 5
+                """
+            ),
+            params,
+        ).mappings().all()
+
+        all_cat_rows = conn.execute(
+            text("SELECT id, parent_id, name FROM categories")
+        ).mappings().all()
+        cat_by_id = {r["id"]: dict(r) for r in all_cat_rows}
+
+        def _build_cat_path(cid: int) -> str:
+            parts = []
+            curr = cat_by_id.get(cid)
+            visited = set()
+            while curr and curr["id"] not in visited:
+                visited.add(curr["id"])
+                parts.append(curr["name"])
+                curr = cat_by_id.get(curr["parent_id"]) if curr.get("parent_id") else None
+            parts.reverse()
+            return " > ".join(parts)
+
+        cat_rows = conn.execute(
+            text(
+                """
+                SELECT c.id, c.brand_id, c.name, COALESCE(b.name, '') AS brand_name
+                FROM categories c
+                LEFT JOIN brands b ON b.id = c.brand_id
+                WHERE LOWER(c.name) LIKE :contains ESCAPE '|'
+                ORDER BY
+                    CASE WHEN LOWER(c.name) LIKE :prefix ESCAPE '|' THEN 0 ELSE 1 END,
+                    c.level ASC,
+                    c.name ASC
+                LIMIT 6
+                """
+            ),
+            params,
+        ).mappings().all()
+
+        categories = [
+            {
+                "id": c["id"],
+                "brand_id": c["brand_id"],
+                "brand_name": c["brand_name"],
+                "name": c["name"],
+                "full_path": _build_cat_path(c["id"]),
+            }
+            for c in cat_rows
+        ]
+
+        product_rows = conn.execute(
+            text(
+                """
+                SELECT p.id, p.model_no, p.name,
+                       COALESCE(b.name, p.brand, '') AS brand,
+                       p.brand_id, p.category_id, p.category_name, p.image_url
+                FROM products p
+                LEFT JOIN brands b ON b.id = p.brand_id
+                WHERE LOWER(COALESCE(p.model_no, '')) LIKE :contains ESCAPE '|'
+                   OR LOWER(COALESCE(p.name, '')) LIKE :contains ESCAPE '|'
+                   OR LOWER(COALESCE(p.tags, '')) LIKE :contains ESCAPE '|'
+                   OR LOWER(COALESCE(b.name, p.brand, '')) LIKE :contains ESCAPE '|'
+                ORDER BY
+                    CASE
+                        WHEN LOWER(COALESCE(p.model_no, '')) LIKE :prefix ESCAPE '|' THEN 0
+                        WHEN LOWER(COALESCE(p.name, '')) LIKE :prefix ESCAPE '|' THEN 1
+                        ELSE 2
+                    END,
+                    LOWER(COALESCE(NULLIF(TRIM(p.model_no), ''), p.name, '')) ASC,
+                    p.id ASC
+                LIMIT :limit
+                """
+            ),
+            params,
+        ).mappings().all()
+
+    return {
+        "success": True,
+        "brands": [dict(b) for b in brand_rows],
+        "categories": categories,
+        "products": [
+            {
+                "id": p["id"],
+                "model_no": p["model_no"] or "",
+                "name": p["name"] or "",
+                "brand": p["brand"] or "",
+                "brand_id": p["brand_id"],
+                "category_id": p["category_id"],
+                "category_name": p["category_name"] or "",
+                "image_url": p["image_url"] or "",
+            }
+            for p in product_rows
+        ],
+    }
+
+
 @router.get("/brands")
 def get_public_brands():
     init_db()

@@ -114,7 +114,6 @@ function ProductsCatalogContent() {
 
   const [expandedCategories, setExpandedCategories] = useState({});
   const [selectedPrices, setSelectedPrices] = useState([]);
-  const [wishlist, setWishlist] = useState([]);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const searchContainerRef = useRef(null);
@@ -468,13 +467,6 @@ function ProductsCatalogContent() {
     );
   };
 
-  // Wishlist toggle
-  const toggleWishlist = (id) => {
-    setWishlist((prev) =>
-      prev.includes(id) ? prev.filter((w) => w !== id) : [...prev, id]
-    );
-  };
-
   // Recursive Category Item Renderer (inside selected brand, supports unlimited depth)
   const renderCategoryNode = (cat, depth = 0) => {
     const isSelected = activeCategoryId === cat.id;
@@ -551,70 +543,8 @@ function ProductsCatalogContent() {
 
   return (
     <div className="w-full bg-white flex flex-col min-h-screen">
-      {/* 1. TOP SEARCH SECTION */}
-      <section className="w-full py-8 md:py-12 bg-white flex justify-center px-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            updateUrlFilters({ q: searchQuery });
-          }}
-          className="w-full max-w-[733px] flex flex-col sm:flex-row items-center gap-[6px]"
-          style={{ minHeight: "55.24px" }}
-        >
-          <div className="w-full sm:w-[563px] h-[55px] rounded-[35px] border border-[#050019] px-5 flex items-center gap-3 bg-white transition-all focus-within:ring-2 focus-within:ring-[#04940B]/30">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="#64748B"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="flex-shrink-0"
-            >
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search products, models, categories..."
-              className="w-full bg-transparent text-sm md:text-base text-[#0F172A] placeholder-gray-400 focus:outline-none"
-            />
-
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  updateUrlFilters({ q: "" });
-                }}
-                className="text-gray-400 hover:text-gray-600 text-sm px-1 cursor-pointer"
-              >
-                ✕
-              </button>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            className="w-full sm:w-[164px] h-[55.24px] rounded-[60px] bg-[#04940B] hover:bg-[#037A09] active:scale-[0.98] transition-all flex items-center justify-center cursor-pointer shadow-xs flex-shrink-0"
-          >
-            <span
-              className="text-[#FFFFFF] text-[18px] font-medium leading-none"
-              style={{ fontFamily: "'Poppins', sans-serif" }}
-            >
-              Search
-            </span>
-          </button>
-        </form>
-      </section>
-
-      {/* 2. BANNER SECTION */}
-      <section className="w-full flex justify-center bg-[#0C1222] overflow-hidden mb-8 md:mb-14">
+      {/* 1. BANNER SECTION */}
+      <section className="w-full flex justify-center bg-[#0C1222] overflow-hidden mt-4 mb-8 md:mb-14">
         <div
           className="w-full max-w-[1745px] h-[200px] sm:h-[260px] md:h-[318.65px] relative flex items-center justify-center bg-cover bg-center overflow-hidden"
           style={{
@@ -1045,38 +975,11 @@ function ProductsCatalogContent() {
 
             {/* PRODUCT CARDS GRID */}
             <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6 xl:gap-8 justify-items-center">
-              {filteredProducts.map((product) => {
-                const isLiked = wishlist.includes(product.id);
-
-                return (
+              {filteredProducts.map((product) => (
                   <div
                     key={product.id}
                     className="w-full max-w-[389px] h-[499px] bg-[#FFFFFF] rounded-[12px] border border-[#BBBBBB] p-4 sm:p-5 flex flex-col justify-between relative shadow-xs hover:shadow-lg transition-all duration-300 overflow-hidden"
                   >
-                    {/* Wishlist Pill */}
-                    <div className="absolute top-4 right-4 z-10 flex items-center h-[32px] px-2.5 rounded-full border border-gray-200 bg-white/95 backdrop-blur-xs shadow-2xs">
-                      <span className="w-[1px] h-3.5 bg-gray-200 mr-2"></span>
-                      <button
-                        type="button"
-                        onClick={() => toggleWishlist(product.id)}
-                        className="text-gray-400 hover:text-red-500 active:scale-110 transition-all cursor-pointer"
-                        title={isLiked ? "Remove from wishlist" : "Add to wishlist"}
-                      >
-                        <svg
-                          width="18"
-                          height="18"
-                          viewBox="0 0 24 24"
-                          fill={isLiked ? "#EF4444" : "none"}
-                          stroke={isLiked ? "#EF4444" : "#64748B"}
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-                        </svg>
-                      </button>
-                    </div>
-
                     {/* Product Image */}
                     <Link
                       href={`/products/${product.id}`}
@@ -1169,8 +1072,7 @@ function ProductsCatalogContent() {
                       </div>
                     </div>
                   </div>
-                );
-              })}
+              ))}
             </div>
           </main>
         </div>

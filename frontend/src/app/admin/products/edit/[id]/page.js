@@ -361,7 +361,9 @@ export default function EditProductPage() {
           is_primary: img.is_primary,
           display_order: idx + 1,
         })),
-        brochure_url: brochureUrl.trim(),
+        brochure_url: (brandObj?.name || "").toLowerCase().includes("trufrost")
+          ? ""
+          : brochureUrl.trim(),
         is_featured: isFeatured,
         specifications: specs
           .filter((s) => s.key.trim() && s.value.trim())
@@ -797,6 +799,49 @@ export default function EditProductPage() {
                 className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#04940B]"
               />
             </div>
+
+            {!(brands.find((b) => String(b.id) === String(selectedBrandId))?.name || "")
+              .toLowerCase()
+              .includes("trufrost") && (
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5 flex items-center justify-between">
+                  <span>Brochure PDF Download URL</span>
+                  <label className="text-[11px] text-[#04940B] hover:underline cursor-pointer font-medium">
+                    Upload PDF from PC
+                    <input
+                      type="file"
+                      accept="application/pdf"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const fd = new FormData();
+                        fd.append("file", file);
+                        try {
+                          const res = await fetch("/api/admin/upload", {
+                            method: "POST",
+                            body: fd,
+                          });
+                          const data = await res.json();
+                          if (data.urls?.[0]) {
+                            setBrochureUrl(data.urls[0]);
+                          }
+                        } catch (err) {
+                          alert("Failed to upload PDF brochure");
+                        }
+                      }}
+                    />
+                  </label>
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. /uploads/products/spec_sheet.pdf or click Upload PDF"
+                  value={brochureUrl}
+                  onChange={(e) => setBrochureUrl(e.target.value)}
+                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#04940B]"
+                />
+              </div>
+            )}
           </div>
 
           <label className="flex items-center gap-2 text-xs text-gray-700 pt-2 cursor-pointer select-none">
