@@ -1,4 +1,5 @@
 import React from "react";
+import Link from "next/link";
 
 export default function AboutBrand() {
   return (
@@ -34,9 +35,12 @@ export default function AboutBrand() {
               Maxsel Agencies provides professional equipment solutions for hotels, restaurants, bakeries, cafés, supermarkets and other food businesses. With a wide range of commercial kitchen, bakery, refrigeration and professional coffee equipment from leading brands, we help businesses find the right equipment for their specific requirements. Our product range is designed to support businesses with reliable, efficient and practical equipment solutions for professional foodservice operations. From individual equipment needs to larger business requirements, Maxsel focuses on delivering suitable products and solutions based on each customer’s needs.
             </p>
             
-            <button className="w-full sm:w-[278px] h-[58px] bg-[#FBBF24] hover:bg-[#F59E0B] transition-colors text-[#0F172A] font-medium text-[16px] rounded-[60px] flex items-center justify-center mx-auto lg:mx-0">
+            <Link
+              href="/work"
+              className="w-full sm:w-[278px] h-[58px] bg-[#FBBF24] hover:bg-[#F59E0B] transition-colors text-[#0F172A] font-medium text-[16px] rounded-[60px] flex items-center justify-center mx-auto lg:mx-0 cursor-pointer"
+            >
               View Project Gallery
-            </button>
+            </Link>
           </div>
           
         </div>

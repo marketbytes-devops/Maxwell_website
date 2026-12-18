@@ -4,8 +4,8 @@ import React from "react";
 import Image from "next/image";
 
 // Import images from assets/About_us
-import visionImg from "@/assets/About_us/f4129d3575d3f6a77d00bf2336e70209d34741ba.jpg";
-import missionImg from "@/assets/About_us/461df2f19b928923b9d4072727f66cdbef5fbd7b.jpg";
+import visionImg from "@/assets/About_us/vision_modern.jpg";
+import missionImg from "@/assets/About_us/mission_modern.jpg";
 
 export default function AboutVisionMission() {
   return (
@@ -34,12 +34,11 @@ export default function AboutVisionMission() {
             <div className="w-full h-[280px] sm:h-[360px] lg:h-[420px] relative rounded-[8px] overflow-hidden bg-gray-100 shadow-sm">
               <Image
                 src={visionImg}
-                alt="Commercial refrigerated display showcase with juices - Our Vision"
+                alt="Modern commercial kitchen and refrigeration equipment showroom - Our Vision"
                 fill
                 priority
                 sizes="(max-width: 1024px) 100vw, 772px"
-                style={{ objectPosition: "center 21%" }}
-                className="object-cover w-full h-full select-none transition-transform duration-700 group-hover:scale-105"
+                className="object-cover object-center w-full h-full select-none transition-transform duration-700 group-hover:scale-105"
               />
             </div>
 
@@ -62,12 +61,11 @@ export default function AboutVisionMission() {
             <div className="w-full h-[280px] sm:h-[360px] lg:h-[420px] relative rounded-[8px] overflow-hidden bg-gray-100 shadow-sm">
               <Image
                 src={missionImg}
-                alt="Commercial bakery display shelves showcasing fresh pastries and bread - Our Mission"
+                alt="Commercial kitchen engineering consultant and chef reviewing equipment plans - Our Mission"
                 fill
                 priority
                 sizes="(max-width: 1024px) 100vw, 772px"
-                style={{ objectPosition: "center 30%" }}
-                className="object-cover w-full h-full select-none transition-transform duration-700 group-hover:scale-105"
+                className="object-cover object-center w-full h-full select-none transition-transform duration-700 group-hover:scale-105"
               />
             </div>
 

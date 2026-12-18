@@ -3,7 +3,6 @@
 import { useState } from "react";
 import HeroBanner from "./UiComponents/Hero";
 import PremiumBrands from "./UiComponents/PremiumBrands";
-import ProductCategories from "./UiComponents/ProductCategories";
 import WhatAreYouLookingFor from "./UiComponents/WhatAreYouLookingFor";
 import SolutionsForBusiness from "./UiComponents/SolutionsForBusiness";
 import ProjectsAndWork from "./UiComponents/ProjectsAndWork";
@@ -60,6 +59,7 @@ export default function HomeClient() {
         highlightedText="Solutions"
         subtitle="Professional equipment for hotels, restaurants, bakeries, cafés, supermarkets and food businesses from leading brands, all in one place."
         primaryButtonText="Explore Products"
+        primaryHref="/products"
         secondaryButtonText="Request a Quote"
         onSecondaryClick={() => setQuoteModalOpen(true)}
         bgImage="/bannerimage.webp"
@@ -69,7 +69,6 @@ export default function HomeClient() {
 
       {/* Modular Home Page Sections */}
       <WhatAreYouLookingFor />
-      <ProductCategories />
       <PremiumBrands /> 
       <SolutionsForBusiness />
       <ProjectsAndWork />

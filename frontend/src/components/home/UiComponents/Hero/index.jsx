@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { motion } from "framer-motion";
 
 export default function HeroBanner({
@@ -9,6 +10,7 @@ export default function HeroBanner({
   subtitle,
   primaryButtonText,
   secondaryButtonText,
+  primaryHref,
   onPrimaryClick,
   onSecondaryClick,
   features,
@@ -100,14 +102,25 @@ export default function HeroBanner({
           transition={{ duration: 0.8, delay: 0.2 }}
           className="relative z-10 flex flex-wrap md:flex-nowrap items-center gap-[16px] w-full max-w-[415px] h-auto mt-2"
         >
-          {primaryButtonText && (
-            <button 
-              className="flex items-center justify-center bg-[#E11D48] text-white hover:bg-red-700 transition-colors w-full sm:w-[197px] h-[56px] rounded-[8px] py-[16px] px-[32px] gap-[8px]"
-              style={{ fontFamily: "'Inter', sans-serif", fontWeight: 500 }}
-            >
-              {primaryButtonText}
-            </button>
-          )}
+          {primaryButtonText &&
+            (primaryHref ? (
+              <Link
+                href={primaryHref}
+                className="flex items-center justify-center bg-[#E11D48] text-white hover:bg-red-700 transition-colors w-full sm:w-[197px] h-[56px] rounded-[8px] py-[16px] px-[32px] gap-[8px] cursor-pointer"
+                style={{ fontFamily: "'Inter', sans-serif", fontWeight: 500 }}
+              >
+                {primaryButtonText}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={onPrimaryClick}
+                className="flex items-center justify-center bg-[#E11D48] text-white hover:bg-red-700 transition-colors w-full sm:w-[197px] h-[56px] rounded-[8px] py-[16px] px-[32px] gap-[8px] cursor-pointer"
+                style={{ fontFamily: "'Inter', sans-serif", fontWeight: 500 }}
+              >
+                {primaryButtonText}
+              </button>
+            ))}
           
           {secondaryButtonText && (
             <button 

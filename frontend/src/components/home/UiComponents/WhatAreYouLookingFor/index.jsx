@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState, useEffect } from "react";
+import Link from "next/link";
 
 export default function WhatAreYouLookingFor() {
   const scrollRef = useRef(null);
@@ -7,12 +8,13 @@ export default function WhatAreYouLookingFor() {
   const [isHovered, setIsHovered] = useState(false);
 
   const categories = [
-    { title: "Commercial Kitchen", active: false, image: "/images/commercial_kitchen.webp" },
-    { title: "Bakery", active: true, image: "/images/bakery.webp" },
-    { title: "refrigeration", active: false, image: "/images/refrigeration.webp" },
-    { title: "Coffee & Cafe", active: false, image: "/images/coffee.webp" },
-    { title: "Supermarket", active: false, image: "/images/supermarket.webp" },
-    { title: "Other", active: false, image: "/images/other.webp" }
+    { title: "BAKERY EQUIPMENT", image: "/images/categories/bakery_equipment.jpg" },
+    { title: "COMMERCIAL KITCHEN EQUIPMENT", image: "/images/categories/commercial_kitchen_equipment.jpg" },
+    { title: "SUPERMARKET REFRIGERATION PRODUCTS", image: "/images/categories/supermarket_refrigeration.jpg" },
+    { title: "CAFÉ AND CAKE SHOP EQUIPMENT", image: "/images/categories/cafe_cake_shop.jpg" },
+    { title: "ICE CREAM AND JUICE BAR EQUIPMENT", image: "/images/categories/ice_cream_juice_bar.jpg" },
+    { title: "BAR REFRIGERATION EQUIPMENT", image: "/images/categories/bar_refrigeration.jpg" },
+    { title: "PIZZERIAS & QSR EQUIPMENT", image: "/images/categories/pizzerias_qsr.jpg" },
   ];
 
   const scrollLeftBtn = () => {
@@ -71,25 +73,27 @@ export default function WhatAreYouLookingFor() {
       <div className="container mx-auto px-4 xl:px-[80px] max-w-[1728px]">
         {/* Header Row */}
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
-          <div className="flex flex-col gap-3">
-            <h2 className="text-[#0F172A] text-[28px] md:text-[42px] font-semibold leading-none">
-              What Are You Looking For?
+          <div className="flex flex-col gap-3 max-w-3xl">
+            <h2 className="text-[#0F172A] text-[28px] md:text-[42px] font-semibold leading-tight">
+              Explore Our Product Categories
             </h2>
-            <p className="text-[#475569] text-[16px] md:text-[18px] font-normal leading-none">
-              Find professional culinary systems instantly.
+            <p className="text-[#475569] text-[16px] md:text-[18px] font-normal leading-relaxed">
+              Discover professional equipment solutions for commercial kitchens, bakeries, cafés, supermarkets and diverse foodservice businesses.
             </p>
           </div>
           
           {/* Carousel Arrows (Hidden on Mobile) */}
-          <div className="hidden md:flex items-center gap-[8px] w-[128px] h-[60px]">
+          <div className="hidden md:flex items-center gap-[8px] w-[128px] h-[60px] shrink-0">
             <button 
               onClick={scrollLeftBtn}
+              aria-label="Previous categories"
               className="w-[60px] h-[60px] flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 transition text-gray-500 cursor-pointer"
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
             </button>
             <button 
               onClick={scrollRightBtn}
+              aria-label="Next categories"
               className="w-[60px] h-[60px] flex items-center justify-center rounded-full bg-gray-100 hover:bg-gray-200 transition text-gray-500 cursor-pointer"
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
@@ -109,29 +113,30 @@ export default function WhatAreYouLookingFor() {
           style={{ msOverflowStyle: 'none', scrollbarWidth: 'none' }} 
         >
           {categories.map((cat, index) => (
-            <div 
-              key={index} 
+            <Link
+              key={index}
+              href="/products"
               className="flex-shrink-0 w-[85vw] sm:w-[285px] h-[310px] rounded-[12px] border-[1px] border-[#E2E8F0] bg-white flex flex-col items-center justify-start p-[15px] pt-[20px] transition-all duration-300 hover:shadow-xl hover:border-[#009EE2] cursor-pointer snap-center"
             >
               {/* Image Area */}
-              <div className="w-[239px] h-[194px] flex items-center justify-center mb-[20px] relative overflow-hidden">
+              <div className="w-[239px] h-[184px] flex items-center justify-center mb-[16px] relative overflow-hidden">
                 <img 
                   src={cat.image} 
                   alt={cat.title} 
                   className="w-full h-full object-contain"
                   onError={(e) => {
                     // Fallback to a gray placeholder if the image file isn't found locally yet
-                    e.currentTarget.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Crect width='100%25' height='100%25' fill='%23f8fafc'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-size='14px' fill='%2394a3b8'%3E" + encodeURIComponent(cat.title) + " WebP%3C/text%3E%3C/svg%3E";
+                    e.currentTarget.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Crect width='100%25' height='100%25' fill='%23f8fafc'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-size='14px' fill='%2394a3b8'%3E" + encodeURIComponent(cat.title) + "%3C/text%3E%3C/svg%3E";
                   }}
                 />
               </div>
               
-              <div className="w-[217px] h-[58px] flex items-center justify-center">
-                <h3 className="text-[#0F172A] text-[24px] font-semibold text-center leading-[29px] font-poppins">
+              <div className="w-full px-2 min-h-[66px] flex items-center justify-center">
+                <h3 className="text-[#0F172A] text-[16px] sm:text-[17px] font-semibold text-center leading-[22px] tracking-tight font-poppins">
                   {cat.title}
                 </h3>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
 

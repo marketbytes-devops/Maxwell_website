@@ -1,7 +1,8 @@
 "use client";
 import React, { useRef } from "react";
+import Link from "next/link";
 
-export default function ProjectsAndWork() {
+export default function ProjectsAndWork({ showGalleryButton = true }) {
   const scrollRef = useRef(null);
 
   const projects = [
@@ -119,9 +120,14 @@ export default function ProjectsAndWork() {
               </button>
             </div>
 
-            <button className="bg-[#FBBF24] hover:bg-[#F59E0B] transition-colors text-[#0F172A] font-medium px-8 py-3 rounded-full h-[48px] md:h-[58px] flex items-center justify-center whitespace-nowrap w-full sm:w-auto">
-              View Project Gallery
-            </button>
+            {showGalleryButton && (
+              <Link
+                href="/work"
+                className="bg-[#FBBF24] hover:bg-[#F59E0B] transition-colors text-[#0F172A] font-medium px-8 py-3 rounded-full h-[48px] md:h-[58px] flex items-center justify-center whitespace-nowrap w-full sm:w-auto cursor-pointer"
+              >
+                View Project Gallery
+              </Link>
+            )}
           </div>
         </div>
 

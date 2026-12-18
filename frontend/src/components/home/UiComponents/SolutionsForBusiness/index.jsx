@@ -1,5 +1,6 @@
 "use client";
 import React, { useRef } from "react";
+import Link from "next/link";
 
 export default function SolutionsForBusiness() {
   const scrollRef = useRef(null);
@@ -76,7 +77,7 @@ export default function SolutionsForBusiness() {
               Solutions for Your Business
             </h2>
             <p className="font-poppins font-normal text-[16px] md:text-[18px] leading-[150%] text-[#475569]">
-              We don't just sell products — we deliver fully integrated culinary spaces optimized for your business model.
+              We don&apos;t just sell products — we deliver fully integrated culinary spaces optimized for your business model.
             </p>
           </div>
 
@@ -110,9 +111,10 @@ export default function SolutionsForBusiness() {
           style={{ msOverflowStyle: "none", scrollbarWidth: "none" }}
         >
           {solutions.map((item, index) => (
-            <div 
-              key={index} 
-              className="relative flex-shrink-0 w-[85vw] sm:w-[calc(50%-12px)] lg:w-[calc((100%-72px)/4)] h-[320px] rounded-[16px] overflow-hidden group cursor-pointer snap-start"
+            <Link
+              key={index}
+              href="/industries"
+              className="relative flex-shrink-0 w-[85vw] sm:w-[calc(50%-12px)] lg:w-[calc((100%-72px)/4)] h-[320px] rounded-[16px] overflow-hidden group cursor-pointer snap-start block"
             >
               {/* Background Image */}
               <img 
@@ -140,7 +142,7 @@ export default function SolutionsForBusiness() {
                   </svg>
                 </div>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
 

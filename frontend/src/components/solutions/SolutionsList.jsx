@@ -125,7 +125,7 @@ function SolutionItem({ solution }) {
   return (
     <div
       id={solution.id}
-      className={`w-full flex flex-col ${
+      className={`scroll-mt-28 w-full flex flex-col ${
         isImageLeft ? "lg:flex-row" : "lg:flex-row-reverse"
       } items-center justify-between gap-8 sm:gap-10 xl:gap-[47px]`}
     >

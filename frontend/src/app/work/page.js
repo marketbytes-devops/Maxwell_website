@@ -15,7 +15,7 @@ export default function WorkPage() {
       <WorkBanner />
 
       {/* 2. Our Projects & Completed Work (imported from Home page component) */}
-      <ProjectsAndWork />
+      <ProjectsAndWork showGalleryButton={false} />
 
       {/* 3. Culinary Insights & Engineering Guides (3 Cards, 1573px total, 24px gap, 508.33px x 572px cards, 388px images) */}
       <WorkInsights />

@@ -546,14 +546,27 @@ function ProductsCatalogContent() {
       {/* 1. BANNER SECTION */}
       <section className="w-full flex justify-center bg-[#0C1222] overflow-hidden mt-4 mb-8 md:mb-14">
         <div
-          className="w-full max-w-[1745px] h-[200px] sm:h-[260px] md:h-[318.65px] relative flex items-center justify-center bg-cover bg-center overflow-hidden"
+          className="w-full max-w-[1745px] h-[200px] sm:h-[260px] md:h-[318.65px] relative flex items-center justify-center bg-cover bg-center overflow-hidden px-4"
           style={{
-            backgroundImage: `url('/images/products_banner.png')`,
+            backgroundImage: `url('/images/products_banner_clean.jpg')`,
+            backgroundPosition: "center 55%",
           }}
         >
-          <h1 className="sr-only">
-            Walk In Curious, Walk Out With Today’s Special Offer!
-          </h1>
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0C1222]/80 via-[#0C1222]/55 to-[#0C1222]/75" />
+          <div className="relative z-10 text-center max-w-3xl mx-auto">
+            <h1
+              className="text-white text-2xl sm:text-4xl md:text-[42px] font-bold leading-tight tracking-tight drop-shadow-md"
+              style={{ fontFamily: "'Poppins', sans-serif" }}
+            >
+              Commercial Kitchen &amp; Refrigeration Equipment
+            </h1>
+            <p
+              className="text-gray-200 text-xs sm:text-sm md:text-base mt-2 font-normal drop-shadow-xs"
+              style={{ fontFamily: "'Poppins', sans-serif" }}
+            >
+              Explore professional products across leading brands for hospitality, bakery, café, and foodservice operations.
+            </p>
+          </div>
         </div>
       </section>
 

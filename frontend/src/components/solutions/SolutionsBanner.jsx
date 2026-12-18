@@ -60,64 +60,6 @@ export default function SolutionsBanner({ onGetStarted }) {
             </button>
           </div>
         </div>
-
-        {/* Bottom Right Circular Badge (Growing Since 2014) */}
-        {/* Exactly matches Figma reference: static orientation, solid green center, half-protruding across bottom edge */}
-        <div className="absolute right-8 sm:right-16 md:right-24 lg:right-[110px] xl:right-[130px] bottom-0 translate-y-1/2 w-[140px] h-[140px] sm:w-[160px] sm:h-[160px] md:w-[170px] md:h-[170px] z-30 pointer-events-none select-none">
-          <svg viewBox="0 0 200 200" className="w-full h-full overflow-visible">
-            <defs>
-              {/* Counter-clockwise circle path starting at 3 o'clock (x=164, y=100) */}
-              <path
-                id="growingCCWPath"
-                d="M 100, 100 m 64, 0 a 64,64 0 0,0 -128,0 a 64,64 0 0,0 128,0"
-                fill="none"
-              />
-            </defs>
-
-            {/* Inner Solid Green Circle: Pure vibrant green, no white border, flat crisp edge */}
-            <circle cx="100" cy="100" r="34" fill="#14A800" />
-
-            {/* GROWING: starts just above 3 o'clock and curves toward 12 o'clock */}
-            <text
-              className="text-[14.5px] font-bold fill-black tracking-[4px]"
-              style={{ fontFamily: "'Poppins', sans-serif" }}
-            >
-              <textPath href="#growingCCWPath" startOffset="1.5%">
-                GROWING
-              </textPath>
-            </text>
-
-            {/* SINCE: curves toward 9 o'clock and ends right at dividing line */}
-            <text
-              className="text-[14.5px] font-bold fill-black tracking-[4px]"
-              style={{ fontFamily: "'Poppins', sans-serif" }}
-            >
-              <textPath href="#growingCCWPath" startOffset="33.5%">
-                SINCE
-              </textPath>
-            </text>
-
-            {/* 2014: starts right below 9 o'clock on the white background */}
-            <text
-              className="text-[14.5px] font-bold fill-black tracking-[4.5px]"
-              style={{ fontFamily: "'Poppins', sans-serif" }}
-            >
-              <textPath href="#growingCCWPath" startOffset="53%">
-                2014
-              </textPath>
-            </text>
-
-            {/* WE ARE: curves up toward 3 o'clock on the white background */}
-            <text
-              className="text-[14.5px] font-bold fill-black tracking-[4px]"
-              style={{ fontFamily: "'Poppins', sans-serif" }}
-            >
-              <textPath href="#growingCCWPath" startOffset="78%">
-                WE ARE
-              </textPath>
-            </text>
-          </svg>
-        </div>
       </div>
     </section>
   );
