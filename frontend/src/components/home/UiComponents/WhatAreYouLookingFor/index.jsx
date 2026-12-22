@@ -8,13 +8,41 @@ export default function WhatAreYouLookingFor() {
   const [isHovered, setIsHovered] = useState(false);
 
   const categories = [
-    { title: "BAKERY EQUIPMENT", image: "/images/categories/bakery_equipment.jpg" },
-    { title: "COMMERCIAL KITCHEN EQUIPMENT", image: "/images/categories/commercial_kitchen_equipment.jpg" },
-    { title: "SUPERMARKET REFRIGERATION PRODUCTS", image: "/images/categories/supermarket_refrigeration.jpg" },
-    { title: "CAFÉ AND CAKE SHOP EQUIPMENT", image: "/images/categories/cafe_cake_shop.jpg" },
-    { title: "ICE CREAM AND JUICE BAR EQUIPMENT", image: "/images/categories/ice_cream_juice_bar.jpg" },
-    { title: "BAR REFRIGERATION EQUIPMENT", image: "/images/categories/bar_refrigeration.jpg" },
-    { title: "PIZZERIAS & QSR EQUIPMENT", image: "/images/categories/pizzerias_qsr.jpg" },
+    {
+      title: "BAKERY EQUIPMENT",
+      image: "/products/bakery_and_ovens.webp",
+      fit: "cover",
+    },
+    {
+      title: "COMMERCIAL KITCHEN EQUIPMENT",
+      image: "/products/commercial_ranges.webp",
+      fit: "contain",
+    },
+    {
+      title: "SUPERMARKET REFRIGERATION PRODUCTS",
+      image: "/images/solutions/supermarket.webp",
+      fit: "cover",
+    },
+    {
+      title: "CAFÉ AND CAKE SHOP EQUIPMENT",
+      image: "/projects/card2.webp",
+      fit: "cover",
+    },
+    {
+      title: "ICE CREAM AND JUICE BAR EQUIPMENT",
+      image: "/images/solutions/icecream.webp",
+      fit: "cover",
+    },
+    {
+      title: "BAR REFRIGERATION EQUIPMENT",
+      image: "/images/brands/categories/western_3.webp",
+      fit: "contain",
+    },
+    {
+      title: "PIZZERIAS & QSR EQUIPMENT",
+      image: "/projects/card4.webp",
+      fit: "cover",
+    },
   ];
 
   const scrollLeftBtn = () => {
@@ -119,11 +147,17 @@ export default function WhatAreYouLookingFor() {
               className="flex-shrink-0 w-[85vw] sm:w-[285px] h-[310px] rounded-[12px] border-[1px] border-[#E2E8F0] bg-white flex flex-col items-center justify-start p-[15px] pt-[20px] transition-all duration-300 hover:shadow-xl hover:border-[#009EE2] cursor-pointer snap-center"
             >
               {/* Image Area */}
-              <div className="w-[239px] h-[184px] flex items-center justify-center mb-[16px] relative overflow-hidden">
+              <div
+                className={`w-[239px] h-[184px] rounded-[8px] flex items-center justify-center mb-[16px] relative overflow-hidden ${
+                  cat.fit === "contain" ? "bg-white p-2" : "bg-[#F8FAFC]"
+                }`}
+              >
                 <img 
                   src={cat.image} 
                   alt={cat.title} 
-                  className="w-full h-full object-contain"
+                  className={`w-full h-full ${
+                    cat.fit === "contain" ? "object-contain" : "object-cover"
+                  }`}
                   onError={(e) => {
                     // Fallback to a gray placeholder if the image file isn't found locally yet
                     e.currentTarget.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='100%25'%3E%3Crect width='100%25' height='100%25' fill='%23f8fafc'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' font-family='sans-serif' font-size='14px' fill='%2394a3b8'%3E" + encodeURIComponent(cat.title) + "%3C/text%3E%3C/svg%3E";

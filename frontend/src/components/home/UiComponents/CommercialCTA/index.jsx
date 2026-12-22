@@ -24,11 +24,11 @@ export default function CommercialCTA({ onRequestQuote }) {
         
         {/* Left Content */}
         <div className="flex flex-col max-w-[705px]">
-          <h2 className="font-poppins font-semibold text-[36px] md:text-[46px] leading-[120%] text-white mb-[16px]">
-            Planning a New<br />Commercial Kitchen?
+          <h2 className="font-poppins font-semibold text-[32px] sm:text-[36px] md:text-[46px] leading-[120%] text-white mb-[16px]">
+            Planning a New Commercial Kitchen?
           </h2>
-          <p className="font-poppins font-normal text-[16px] md:text-[18px] leading-[150%] text-[#CBD5E1] mb-[40px]">
-            Get complete architectural 2D drafts, custom load calculations, and energy integration specs from our heavy-duty layout engineers.
+          <p className="font-poppins font-normal text-[16px] md:text-[18px] leading-[155%] text-[#CBD5E1] mb-[40px]">
+            Setting up a new restaurant, bakery, café or foodservice business? Explore professional equipment solutions from MAXSEL AGENCIES to find options suited to your business requirements.
           </p>
 
           <div className="flex flex-wrap gap-[16px]">

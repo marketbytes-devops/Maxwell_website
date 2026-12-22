@@ -7,37 +7,45 @@ export default function SolutionsForBusiness() {
 
   const solutions = [
     {
-      title: "Fine Dining",
-      image: "/solutions/card1.webp"
+      title: "Hotels & Hospitality",
+      image: "/images/solutions/hospitality.webp",
+      href: "/industries#hotels-hospitality",
     },
     {
-      title: "Hotels & Banquet",
-      image: "/solutions/card2.webp"
+      title: "Restaurants",
+      image: "/images/solutions/restaurant.webp",
+      href: "/industries#restaurants-food-service",
     },
     {
-      title: "Quick Service Cafe",
-      image: "/solutions/card3.webp"
+      title: "Bakeries & Patisseries",
+      image: "/images/solutions/bakery.webp",
+      href: "/industries#bakeries-patisseries",
     },
     {
-      title: "High-Volume Bakeries",
-      image: "/solutions/card4.webp"
+      title: "Cafés & Coffee Shops",
+      image: "/images/solutions/cafe.webp",
+      href: "/industries#cafes-coffee-shops",
     },
     {
-      title: "Cloud & Ghost Kitchens",
-      image: "/solutions/card1.webp"
+      title: "Supermarkets & Retail",
+      image: "/images/solutions/supermarket.webp",
+      href: "/industries#supermarkets-retail",
     },
     {
-      title: "Institutional Catering",
-      image: "/solutions/card2.webp"
+      title: "Cloud Kitchens",
+      image: "/projects/card4.webp",
+      href: "/industries",
     },
     {
-      title: "Bars & Microbreweries",
-      image: "/solutions/card3.webp"
+      title: "QSR & Fast Food",
+      image: "/images/solutions/qsr_fast_food.jpg",
+      href: "/industries",
     },
     {
-      title: "Supermarkets & Delis",
-      image: "/solutions/card4.webp"
-    }
+      title: "Catering & Foodservice Businesses",
+      image: "/images/solutions/catering_foodservice.jpg",
+      href: "/industries",
+    },
   ];
 
   const scrollLeftBtn = () => {
@@ -72,12 +80,12 @@ export default function SolutionsForBusiness() {
         
         {/* Header Row */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between mb-[50px] gap-6">
-          <div className="flex flex-col gap-3 max-w-[850px]">
+          <div className="flex flex-col gap-3 max-w-[920px]">
             <h2 className="font-poppins font-semibold text-[28px] md:text-[42px] leading-tight text-[#0F172A]">
               Solutions for Your Business
             </h2>
-            <p className="font-poppins font-normal text-[16px] md:text-[18px] leading-[150%] text-[#475569]">
-              We don&apos;t just sell products — we deliver fully integrated culinary spaces optimized for your business model.
+            <p className="font-poppins font-normal text-[16px] md:text-[18px] leading-[155%] text-[#475569]">
+              Discover professional equipment solutions designed to support the diverse needs of hospitality, foodservice and retail businesses. From individual equipment requirements to growing business operations, MAXSEL AGENCIES helps you explore suitable options for your needs.
             </p>
           </div>
 
@@ -113,7 +121,7 @@ export default function SolutionsForBusiness() {
           {solutions.map((item, index) => (
             <Link
               key={index}
-              href="/industries"
+              href={item.href}
               className="relative flex-shrink-0 w-[85vw] sm:w-[calc(50%-12px)] lg:w-[calc((100%-72px)/4)] h-[320px] rounded-[16px] overflow-hidden group cursor-pointer snap-start block"
             >
               {/* Background Image */}
@@ -127,11 +135,11 @@ export default function SolutionsForBusiness() {
               />
               
               {/* Gradient Overlay for Text Readability */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#000000]/80 via-[#000000]/20 to-transparent opacity-80 group-hover:opacity-100 transition-opacity duration-300"></div>
+              <div className="absolute inset-0 bg-gradient-to-t from-[#000000]/85 via-[#000000]/35 to-transparent opacity-90 group-hover:opacity-100 transition-opacity duration-300"></div>
               
               {/* Text Content */}
-              <div className="absolute bottom-0 left-0 p-[24px] flex flex-col gap-2">
-                <h3 className="text-white text-[24px] font-medium leading-none">
+              <div className="absolute bottom-0 left-0 right-0 p-[24px] flex flex-col gap-2">
+                <h3 className="text-white text-[21px] sm:text-[22px] font-medium leading-snug">
                   {item.title}
                 </h3>
                 <div className="flex items-center gap-2 text-[#EC1C24] font-medium text-[16px] transition-transform duration-300 transform translate-y-0 group-hover:translate-x-2">

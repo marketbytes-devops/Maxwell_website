@@ -11,6 +11,7 @@ import AboutBrand from "./UiComponents/AboutBrand";
 import Testimonials from "./UiComponents/Testimonials";
 import Insights from "./UiComponents/Insights";
 import CommercialCTA from "./UiComponents/CommercialCTA";
+import FAQSection from "@/components/common/FAQSection";
 import RequestQuoteModal from "@/components/common/RequestQuoteModal";
 
 export default function HomeClient() {
@@ -77,6 +78,7 @@ export default function HomeClient() {
       <Testimonials />
       <Insights />
       <CommercialCTA onRequestQuote={() => setQuoteModalOpen(true)} />
+      <FAQSection />
 
       {/* Reusable Request a Quote Modal */}
       <RequestQuoteModal 

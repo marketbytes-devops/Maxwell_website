@@ -33,7 +33,7 @@ const articles = [
 
 export default function WorkInsights() {
   return (
-    <section className="w-full py-16 sm:py-20 lg:py-24 bg-white font-poppins flex justify-center">
+    <section id="insights" className="scroll-mt-24 w-full py-16 sm:py-20 lg:py-24 bg-white font-poppins flex justify-center">
       <div className="w-full max-w-[1728px] px-4 sm:px-8 md:px-12 xl:px-[77.5px] flex flex-col items-center">
         {/* Section Header */}
         <div className="w-full max-w-[1573px] flex flex-col mb-10 sm:mb-14">

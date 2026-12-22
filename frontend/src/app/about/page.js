@@ -9,6 +9,7 @@ import AboutPrinciples from "@/components/about/AboutPrinciples";
 import AboutIndustries from "@/components/about/AboutIndustries";
 import AboutBrands from "@/components/about/AboutBrands";
 import AboutCTA from "@/components/about/AboutCTA";
+import FAQSection from "@/components/common/FAQSection";
 
 export default function AboutPage() {
   return (
@@ -36,6 +37,9 @@ export default function AboutPage() {
 
       {/* 8. Final Call to Action Section (1067px x 291px, Centered) */}
       <AboutCTA />
+
+      {/* 9. Reusable Frequently Asked Questions Section (Before Footer) */}
+      <FAQSection />
     </main>
   );
 }
