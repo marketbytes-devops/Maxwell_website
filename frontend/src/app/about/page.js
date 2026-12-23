@@ -3,7 +3,8 @@
 import React from "react";
 import AboutBanner from "@/components/about/AboutBanner";
 import AboutStory from "@/components/about/AboutStory";
-import AboutApproach from "@/components/about/AboutApproach";
+// Hidden from UI for now without deleting component code:
+// import AboutApproach from "@/components/about/AboutApproach";
 import AboutVisionMission from "@/components/about/AboutVisionMission";
 import AboutPrinciples from "@/components/about/AboutPrinciples";
 import AboutIndustries from "@/components/about/AboutIndustries";
@@ -20,8 +21,8 @@ export default function AboutPage() {
       {/* 2. Our Story Section (1568px x 624px, Image: 737px x 624px, Red Card: 215px x 178px, Content: 751px x 624px) */}
       <AboutStory />
 
-      {/* 3. Our Approach & Process Section (Header: 1067px x 219px, Main: 1568px x 952px) */}
-      <AboutApproach />
+      {/* 3. Our Approach & Process Section (temporarily hidden from UI; code preserved in AboutApproach) */}
+      {/* <AboutApproach /> */}
 
       {/* 4. Our Vision & Mission Section (1568px x 743px, Gap: 24px) */}
       <AboutVisionMission />

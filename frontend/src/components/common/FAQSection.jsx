@@ -64,22 +64,22 @@ export default function FAQSection({
       className="w-full py-16 sm:py-20 bg-[#F8FAFC] border-t border-slate-100 font-poppins"
     >
       <div className="container mx-auto px-4 xl:px-[80px] max-w-[1728px]">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
-          {/* Left Header Column */}
-          <div className="lg:col-span-5 flex flex-col gap-3">
+        <div className="max-w-[960px] mx-auto flex flex-col gap-10 sm:gap-12">
+          {/* Centered Header */}
+          <div className="flex flex-col items-center text-center gap-3 max-w-3xl mx-auto">
             <span className="text-[#E11D48] font-semibold text-xs sm:text-sm tracking-wider uppercase">
               FAQ
             </span>
             <h2 className="text-[#0F172A] text-[28px] sm:text-[36px] md:text-[42px] font-semibold leading-tight">
               {title}
             </h2>
-            <p className="text-[#475569] text-[15px] sm:text-[17px] leading-relaxed mt-1 max-w-xl">
+            <p className="text-[#475569] text-[15px] sm:text-[17px] leading-relaxed mt-1">
               {subtitle}
             </p>
           </div>
 
-          {/* Right Accordion Column */}
-          <div className="lg:col-span-7 flex flex-col gap-3.5">
+          {/* Centered Accordion List Underneath */}
+          <div className="flex flex-col gap-3.5 w-full">
             {items.map((item, idx) => {
               const isOpen = openIndex === idx;
               return (

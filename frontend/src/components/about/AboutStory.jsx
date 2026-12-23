@@ -2,7 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
-import storyImg from "@/assets/About_us/0232ef1dbb42e9c0af2996496ae40b806a35bdb0.jpg";
+import storyImg from "@/assets/About_us/story_modern.jpg";
 
 export default function AboutStory() {
   return (
@@ -14,11 +14,11 @@ export default function AboutStory() {
           <div className="w-full h-full relative overflow-hidden rounded-[8px] bg-gray-100">
             <Image
               src={storyImg}
-              alt="Chefs preparing food with commercial kitchen equipment - Maxsel Agencies"
+              alt="Maxsel Agencies showroom displaying Western and Hoshizaki commercial equipment"
               fill
               priority
               sizes="(max-width: 1024px) 100vw, 737px"
-              className="object-cover w-full h-full select-none"
+              className="object-cover object-center w-full h-full select-none"
             />
           </div>
 
