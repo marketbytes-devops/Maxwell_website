@@ -5,6 +5,46 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 
+const PRODUCTS_PER_PAGE = 10;
+
+const naturalCollator = new Intl.Collator("en", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+function getProductModelDisplay(product) {
+  const rawModel = (product?.model_no || "").trim();
+  if (rawModel) return rawModel;
+  const specs = Array.isArray(product?.specifications) ? product.specifications : [];
+  const specModel = specs.find((s) =>
+    ["model", "model no", "model number"].includes((s?.spec_key || "").trim().toLowerCase())
+  )?.spec_value;
+  if (specModel && String(specModel).trim()) return String(specModel).trim();
+  return (product?.name || "").trim();
+}
+
+function getBrandPriority(brandName) {
+  const b = (brandName || "").trim().toLowerCase();
+  if (b === "western") return 0;
+  if (b === "hoshizaki") return 1;
+  if (b.includes("trufrost")) return 2;
+  return 3;
+}
+
+function buildPaginationRange(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  const left = Math.max(2, currentPage - 1);
+  const right = Math.min(totalPages - 1, currentPage + 1);
+  if (left > 2) pages.push("ellipsis-left");
+  for (let p = left; p <= right; p += 1) pages.push(p);
+  if (right < totalPages - 1) pages.push("ellipsis-right");
+  pages.push(totalPages);
+  return pages;
+}
+
 const PRICE_RANGES = [
   { id: "0-40", label: "0$ – 40$", min: 0, max: 40 },
   { id: "40-100", label: "40$ – 100$", min: 40, max: 100 },
@@ -78,7 +118,8 @@ function ProductsCatalogContent() {
   const urlBrandName = searchParams.get("brand") || "";
   const urlCategoryIdRaw = searchParams.get("category_id");
   const urlQuery = searchParams.get("q") || "";
-  const urlSort = searchParams.get("sort") || "featured";
+  const urlSort = searchParams.get("sort") || "model-asc";
+  const urlPageRaw = searchParams.get("page");
   const searchStr = searchParams.toString();
 
   // Brands list, category tree, and products (hydrated immediately from cache when returning via Browser Back)
@@ -97,8 +138,12 @@ function ProductsCatalogContent() {
     const n = Number(urlCategoryIdRaw);
     return urlCategoryIdRaw && Number.isFinite(n) && n > 0 ? n : null;
   });
-  const [sortByState, setSortByState] = useState(urlSort || "featured");
+  const [sortByState, setSortByState] = useState(urlSort || "model-asc");
   const [searchQuery, setSearchQuery] = useState(urlQuery);
+  const [currentPageState, setCurrentPageState] = useState(() => {
+    const p = Number(urlPageRaw);
+    return urlPageRaw && Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
+  });
 
   // Keep React state in sync whenever Next.js searchParams changes (Back/Forward, breadcrumb Links, Header reset)
   const [prevSearchStr, setPrevSearchStr] = useState(searchStr);
@@ -106,10 +151,12 @@ function ProductsCatalogContent() {
     setPrevSearchStr(searchStr);
     const nb = Number(urlBrandIdRaw);
     const nc = Number(urlCategoryIdRaw);
+    const np = Number(urlPageRaw);
     setSelectedBrandIdState(urlBrandIdRaw && Number.isFinite(nb) && nb > 0 ? nb : null);
     setActiveCategoryIdState(urlCategoryIdRaw && Number.isFinite(nc) && nc > 0 ? nc : null);
     setSearchQuery(urlQuery);
-    setSortByState(urlSort || "featured");
+    setSortByState(urlSort || "model-asc");
+    setCurrentPageState(urlPageRaw && Number.isFinite(np) && np >= 1 ? Math.floor(np) : 1);
   }
 
   const [expandedCategories, setExpandedCategories] = useState({});
@@ -117,6 +164,7 @@ function ProductsCatalogContent() {
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
   const searchContainerRef = useRef(null);
+  const catalogTopRef = useRef(null);
 
   const activeCategoryId = activeCategoryIdState;
 
@@ -130,9 +178,10 @@ function ProductsCatalogContent() {
       return selectedBrandIdState;
     }
     if (urlBrandName && brands.length > 0) {
-      const match = brands.find(
-        (b) => (b.name || "").toLowerCase() === urlBrandName.toLowerCase()
-      );
+      const target = urlBrandName.trim().toLowerCase();
+      const match =
+        brands.find((b) => (b.name || "").trim().toLowerCase() === target) ||
+        brands.find((b) => target.includes((b.name || "").trim().toLowerCase()));
       if (match) return match.id;
     }
     if (activeCategoryChain && activeCategoryChain.length > 0 && activeCategoryChain[0].brand_id) {
@@ -141,7 +190,7 @@ function ProductsCatalogContent() {
     return null;
   }, [selectedBrandIdState, urlBrandName, brands, activeCategoryChain]);
 
-  const sortBy = sortByState || "featured";
+  const sortBy = sortByState || "model-asc";
 
   const updateUrlFilters = useCallback(
     (overrides = {}) => {
@@ -163,8 +212,18 @@ function ProductsCatalogContent() {
       const hasSortOverride = Object.prototype.hasOwnProperty.call(overrides, "sort");
       const nextSort = hasSortOverride ? overrides.sort : sortBy;
       if (hasSortOverride) {
-        setSortByState(nextSort || "featured");
+        setSortByState(nextSort || "model-asc");
       }
+
+      const hasPageOverride = Object.prototype.hasOwnProperty.call(overrides, "page");
+      const isFilterChange =
+        hasBrandOverride || hasCategoryOverride || hasQOverride || hasSortOverride;
+      const nextPage = hasPageOverride
+        ? Math.max(1, Number(overrides.page) || 1)
+        : isFilterChange
+        ? 1
+        : currentPageState;
+      setCurrentPageState(nextPage);
 
       if (typeof window === "undefined") return;
       const nextParams = new URLSearchParams(window.location.search);
@@ -188,10 +247,16 @@ function ProductsCatalogContent() {
         nextParams.delete("q");
       }
 
-      if (nextSort && nextSort !== "featured") {
+      if (nextSort && nextSort !== "model-asc") {
         nextParams.set("sort", nextSort);
       } else {
         nextParams.delete("sort");
+      }
+
+      if (nextPage > 1) {
+        nextParams.set("page", String(nextPage));
+      } else {
+        nextParams.delete("page");
       }
 
       const qs = nextParams.toString();
@@ -199,7 +264,7 @@ function ProductsCatalogContent() {
       // Pass null as state per Next.js App Router docs so searchParams/router sync works without reload
       window.history.replaceState(null, "", targetUrl);
     },
-    [pathname, selectedBrandId, activeCategoryId, searchQuery, sortBy]
+    [pathname, selectedBrandId, activeCategoryId, searchQuery, sortBy, currentPageState]
   );
 
   // 1. Fetch Brands, All Categories Tree, and Products on Mount (and refresh quietly if cached)
@@ -292,13 +357,29 @@ function ProductsCatalogContent() {
     return new Set(activeCategoryChain.map((node) => node.id));
   }, [activeCategoryChain]);
 
+  // Collect all category IDs belonging to the currently selected brand
+  const selectedBrandCategoryIdSet = useMemo(() => {
+    if (selectedBrandId === null) return null;
+    const roots = categoriesByBrand[selectedBrandId] || [];
+    const set = new Set();
+    for (const root of roots) {
+      for (const cid of collectSubcategoryIds(root)) {
+        set.add(cid);
+      }
+    }
+    return set;
+  }, [selectedBrandId, categoriesByBrand]);
+
   // Handle clicking a Brand item in the list
   const handleBrandClick = (brandId) => {
+    setSearchQuery("");
+    setSelectedPrices([]);
     if (selectedBrandId === brandId) {
-      updateUrlFilters({ brandId: null, categoryId: null });
+      updateUrlFilters({ brandId: null, categoryId: null, q: "", page: 1 });
     } else {
-      updateUrlFilters({ brandId, categoryId: null });
+      updateUrlFilters({ brandId, categoryId: null, q: "", page: 1 });
     }
+    catalogTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   // Toggle subcategory expansion
@@ -323,17 +404,30 @@ function ProductsCatalogContent() {
     return [activeCategoryId];
   }, [activeCategoryId, activeCategoryChain]);
 
-  // Filtered & Sorted Products
+  // Filtered, Deduplicated & Sorted Products
   const filteredProducts = useMemo(() => {
-    const result = products.filter((prod) => {
-      // 1. Filter by Brand
+    const matched = products.filter((prod) => {
+      // 1. Filter by Brand (supports brand_id, brand name, and categories owned by the brand)
       if (selectedBrandId !== null) {
         const brandObj = brands.find((b) => b.id === selectedBrandId);
+        const brandTarget = (brandObj?.name || "").trim().toLowerCase();
+        const prodBrandStr = (prod.brand || "").trim().toLowerCase();
         const matchesBrandId = prod.brand_id === selectedBrandId;
         const matchesBrandName =
-          brandObj &&
-          (prod.brand || "").toLowerCase() === brandObj.name.toLowerCase();
-        if (!matchesBrandId && !matchesBrandName) {
+          brandTarget &&
+          (prodBrandStr === brandTarget ||
+            (brandTarget && prodBrandStr.includes(brandTarget)));
+        const prodCids =
+          Array.isArray(prod.category_ids) && prod.category_ids.length > 0
+            ? prod.category_ids
+            : prod.category_id
+            ? [prod.category_id]
+            : [];
+        const matchesBrandCategory =
+          selectedBrandCategoryIdSet &&
+          prodCids.some((cid) => selectedBrandCategoryIdSet.has(cid));
+
+        if (!matchesBrandId && !matchesBrandName && !matchesBrandCategory) {
           return false;
         }
       }
@@ -377,27 +471,70 @@ function ProductsCatalogContent() {
       return true;
     });
 
-    // Sorting
-    if (sortBy === "name-asc") {
-      result.sort((a, b) =>
-        (a.model_no || a.name || "").localeCompare(b.model_no || b.name || "")
-      );
-    } else if (sortBy === "name-desc") {
-      result.sort((a, b) =>
-        (b.model_no || b.name || "").localeCompare(a.model_no || a.name || "")
-      );
+    // Deduplicate identical models within the same brand so repeated products/images don't repeat side-by-side
+    const seenKeys = new Set();
+    const deduped = [];
+    for (const prod of matched) {
+      const bKey = (prod.brand || String(prod.brand_id || "")).trim().toLowerCase();
+      const mKey = " " + getProductModelDisplay(prod).toLowerCase().replace(/\s+/g, " ");
+      const sig = `${bKey}::${mKey.trim()}`;
+      if (!seenKeys.has(sig)) {
+        seenKeys.add(sig);
+        deduped.push(prod);
+      }
     }
 
-    return result;
+    // Sorting: default is natural alphanumeric ascending (small number first) per brand
+    if (sortBy === "model-desc" || sortBy === "name-desc") {
+      deduped.sort((a, b) =>
+        naturalCollator.compare(getProductModelDisplay(b), getProductModelDisplay(a))
+      );
+    } else if (sortBy === "featured") {
+      deduped.sort(
+        (a, b) =>
+          (b.is_featured ? 1 : 0) - (a.is_featured ? 1 : 0) || (b.id || 0) - (a.id || 0)
+      );
+    } else {
+      // model-asc / name-asc: keep brand grouping cleanly ordered on All Brands, then small-to-large model no
+      deduped.sort((a, b) => {
+        if (selectedBrandId === null && sortBy !== "name-asc") {
+          const brandDiff = getBrandPriority(a.brand) - getBrandPriority(b.brand);
+          if (brandDiff !== 0) return brandDiff;
+        }
+        return naturalCollator.compare(getProductModelDisplay(a), getProductModelDisplay(b));
+      });
+    }
+
+    return deduped;
   }, [
     products,
     selectedBrandId,
     brands,
+    selectedBrandCategoryIdSet,
     targetCategoryIds,
     searchQuery,
     selectedPrices,
     sortBy,
   ]);
+
+  // Pagination: 10 products per page
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PRODUCTS_PER_PAGE));
+  const currentPage = Math.min(Math.max(1, currentPageState), totalPages);
+  const paginatedProducts = useMemo(() => {
+    const startIdx = (currentPage - 1) * PRODUCTS_PER_PAGE;
+    return filteredProducts.slice(startIdx, startIdx + PRODUCTS_PER_PAGE);
+  }, [filteredProducts, currentPage]);
+
+  const paginationItems = useMemo(
+    () => buildPaginationRange(currentPage, totalPages),
+    [currentPage, totalPages]
+  );
+
+  const handlePageChange = (pageNum) => {
+    const clamped = Math.min(Math.max(1, pageNum), totalPages);
+    updateUrlFilters({ page: clamped });
+    catalogTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
 
   // Click outside to close search dropdown
   useEffect(() => {
@@ -571,7 +708,7 @@ function ProductsCatalogContent() {
       </section>
 
       {/* 3. MAIN CATALOG CONTAINER: Left Categories + Right Product Grid */}
-      <section className="w-full max-w-[1728px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-[80px] pb-24">
+      <section ref={catalogTopRef} className="scroll-mt-24 w-full max-w-[1728px] mx-auto px-4 sm:px-6 lg:px-12 xl:px-[80px] pb-24">
         {/* Mobile Filter Toggle */}
         <div className="lg:hidden flex items-center justify-between mb-6 pb-4 border-b border-gray-200">
           <button
@@ -724,6 +861,15 @@ function ProductsCatalogContent() {
                 <p className="text-gray-500 text-sm font-roboto flex items-center flex-wrap gap-1.5">
                   <span>
                     Showing{" "}
+                    <span className="font-semibold text-gray-900">
+                      {filteredProducts.length === 0
+                        ? 0
+                        : `${(currentPage - 1) * PRODUCTS_PER_PAGE + 1}–${Math.min(
+                            currentPage * PRODUCTS_PER_PAGE,
+                            filteredProducts.length
+                          )}`}
+                    </span>{" "}
+                    of{" "}
                     <span className="font-semibold text-gray-900">
                       {filteredProducts.length}
                     </span>{" "}
@@ -949,9 +1095,9 @@ function ProductsCatalogContent() {
                     onChange={(e) => updateUrlFilters({ sort: e.target.value })}
                     className="text-xs sm:text-sm font-medium bg-white border border-gray-200 rounded-lg px-2.5 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#04940B]/25 focus:border-[#04940B] cursor-pointer shadow-2xs"
                   >
-                    <option value="featured">Featured</option>
-                    <option value="name-asc">Name (A-Z)</option>
-                    <option value="name-desc">Name (Z-A)</option>
+                    <option value="model-asc">Model No (Small to Large)</option>
+                    <option value="model-desc">Model No (Large to Small)</option>
+                    <option value="featured">Featured / Newest</option>
                   </select>
                 </div>
               </div>
@@ -986,9 +1132,11 @@ function ProductsCatalogContent() {
               </div>
             ) : null}
 
-            {/* PRODUCT CARDS GRID */}
+            {/* PRODUCT CARDS GRID (10 products per page) */}
             <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-6 xl:gap-8 justify-items-center">
-              {filteredProducts.map((product) => (
+              {paginatedProducts.map((product) => {
+                const displayModel = getProductModelDisplay(product);
+                return (
                   <div
                     key={product.id}
                     className="w-full max-w-[389px] h-[499px] bg-[#FFFFFF] rounded-[12px] border border-[#BBBBBB] p-4 sm:p-5 flex flex-col justify-between relative shadow-xs hover:shadow-lg transition-all duration-300 overflow-hidden"
@@ -1002,7 +1150,7 @@ function ProductsCatalogContent() {
                       {product.image_url ? (
                         <img
                           src={product.image_url}
-                          alt={product.name}
+                          alt={displayModel}
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-xs"
                           onError={(e) => {
                             e.currentTarget.src = "/products/velvet_covered_clean.png";
@@ -1029,9 +1177,9 @@ function ProductsCatalogContent() {
                         <h3
                           className="font-bold text-[20px] sm:text-[22px] text-[#323334] group-hover:text-[#04940B] transition-colors leading-[120%] line-clamp-1"
                           style={{ fontFamily: "'Roboto', sans-serif" }}
-                          title={product.model_no || product.name}
+                          title={displayModel}
                         >
-                          {product.model_no || product.name}
+                          {displayModel}
                         </h3>
                         {product.brand && (
                           <span className="text-xs text-gray-400 font-medium uppercase tracking-wider block mt-1">
@@ -1085,8 +1233,61 @@ function ProductsCatalogContent() {
                       </div>
                     </div>
                   </div>
-              ))}
+                );
+              })}
             </div>
+
+            {/* PAGINATION CONTROLS */}
+            {filteredProducts.length > PRODUCTS_PER_PAGE && (
+              <div className="mt-10 pt-6 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <p className="text-xs sm:text-sm text-gray-500 font-roboto">
+                  Page <span className="font-semibold text-gray-900">{currentPage}</span> of{" "}
+                  <span className="font-semibold text-gray-900">{totalPages}</span>
+                </p>
+
+                <div className="flex items-center flex-wrap justify-center gap-1.5 sm:gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    disabled={currentPage <= 1}
+                    className="h-9 px-3.5 rounded-lg border border-gray-200 bg-white text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-[#04940B] hover:text-[#04940B] disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
+                  >
+                    ← Prev
+                  </button>
+
+                  {paginationItems.map((item) =>
+                    typeof item === "string" ? (
+                      <span key={item} className="px-2 text-gray-400 text-sm select-none">
+                        …
+                      </span>
+                    ) : (
+                      <button
+                        key={item}
+                        type="button"
+                        onClick={() => handlePageChange(item)}
+                        aria-current={item === currentPage ? "page" : undefined}
+                        className={`w-9 h-9 rounded-lg text-xs sm:text-sm font-semibold transition cursor-pointer border ${
+                          item === currentPage
+                            ? "bg-[#04940B] text-white border-[#04940B] shadow-xs"
+                            : "bg-white text-gray-700 border-gray-200 hover:border-[#04940B] hover:text-[#04940B]"
+                        }`}
+                      >
+                        {item}
+                      </button>
+                    )
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    disabled={currentPage >= totalPages}
+                    className="h-9 px-3.5 rounded-lg border border-gray-200 bg-white text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-[#04940B] hover:text-[#04940B] disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer"
+                  >
+                    Next →
+                  </button>
+                </div>
+              </div>
+            )}
           </main>
         </div>
       </section>

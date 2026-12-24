@@ -63,7 +63,14 @@ export default function HomeClient() {
         secondaryButtonText="Request a Quote"
         onSecondaryClick={() => setQuoteModalOpen(true)}
         bgImage="/bannerimage.webp"
-        bgVideo="https://res.cloudinary.com/mbz958a7/video/upload/q_auto,f_auto/v1791791658/WhatsApp_Video_2026-10-12_at_12.03.25_PM.mp4"
+        bgImages={[
+          "/bannerimage.webp",
+          "/products/bakery_and_ovens.webp",
+          "/products/professional_refrigeration.webp",
+          "/images/solutions/cafe.webp",
+          "/images/solutions/supermarket.webp",
+          "/products/dishwash.webp",
+        ]}
         features={heroFeatures}
       />
 

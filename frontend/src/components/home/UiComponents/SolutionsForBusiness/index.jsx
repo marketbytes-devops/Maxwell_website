@@ -137,18 +137,11 @@ export default function SolutionsForBusiness() {
               {/* Gradient Overlay for Text Readability */}
               <div className="absolute inset-0 bg-gradient-to-t from-[#000000]/85 via-[#000000]/35 to-transparent opacity-90 group-hover:opacity-100 transition-opacity duration-300"></div>
               
-              {/* Text Content */}
-              <div className="absolute bottom-0 left-0 right-0 p-[24px] flex flex-col gap-2">
+              {/* Text Content (Solution Name Only) */}
+              <div className="absolute bottom-0 left-0 right-0 p-[24px]">
                 <h3 className="text-white text-[21px] sm:text-[22px] font-medium leading-snug">
                   {item.title}
                 </h3>
-                <div className="flex items-center gap-2 text-[#EC1C24] font-medium text-[16px] transition-transform duration-300 transform translate-y-0 group-hover:translate-x-2">
-                  <span>Explore</span>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="5" y1="12" x2="19" y2="12"></line>
-                    <polyline points="12 5 19 12 12 19"></polyline>
-                  </svg>
-                </div>
               </div>
             </Link>
           ))}
