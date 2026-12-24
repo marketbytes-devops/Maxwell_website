@@ -6,6 +6,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import logoImage from "@/assets/logo/Artboard 1.webp";
 import { useCart } from "@/context/CartContext";
+import { formatBrandName } from "@/lib/brandUtils";
 
 const SITE_PAGES = [
   { name: "Home", href: "/", keywords: "home main maxsel landing" },
@@ -182,7 +183,7 @@ export default function Header() {
                 onClick={closeSearchMenus}
                 className="flex items-center justify-between px-2.5 py-2 rounded-lg hover:bg-emerald-50 text-xs font-semibold text-gray-800 hover:text-[#04940B] transition"
               >
-                <span className="capitalize">{b.name}</span>
+                <span>{formatBrandName(b.name)}</span>
                 <span className="text-[10px] text-gray-400">View Brand →</span>
               </Link>
             ))}
@@ -210,7 +211,7 @@ export default function Header() {
                   {c.name}
                 </div>
                 <div className="text-[10px] text-gray-400 truncate">
-                  {c.brand_name ? `${c.brand_name} • ` : ""}
+                  {c.brand_name ? `${formatBrandName(c.brand_name)} • ` : ""}
                   {c.full_path}
                 </div>
               </Link>
@@ -247,7 +248,7 @@ export default function Header() {
                     {p.model_no || p.name}
                   </div>
                   <div className="text-[10px] text-gray-400 truncate">
-                    {p.brand}
+                    {formatBrandName(p.brand)}
                     {p.category_name ? ` • ${p.category_name}` : ""}
                   </div>
                 </div>

@@ -4,6 +4,7 @@ import { useState, useEffect, use } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "@/context/CartContext";
+import { formatBrandName, getBrandBannerConfig } from "@/lib/brandUtils";
 
 export default function ProductDetailPage({ params }) {
   const unwrappedParams = use(params);
@@ -94,25 +95,32 @@ export default function ProductDetailPage({ params }) {
           "/products/freezer/thumb_3.png",
         ];
 
+  const banner = getBrandBannerConfig(product.brand);
+
   return (
     <div className="w-full bg-white font-poppins flex flex-col min-h-screen">
-      {/* 1. TOP HERO BANNER (Matching Reference Image) */}
+      {/* 1. DYNAMIC BRAND HERO BANNER */}
       <section className="w-full bg-[#111827] overflow-hidden relative">
         <div
           className="w-full h-[180px] sm:h-[240px] md:h-[280px] bg-cover bg-center flex items-center justify-center relative"
           style={{
-            backgroundImage: `url('/products/freezer/hero_banner.png')`,
-            backgroundPosition: "center 30%",
+            backgroundImage: `url('${banner.bgImage}')`,
+            backgroundPosition: "center center",
           }}
         >
-          <div className="absolute inset-0 bg-gradient-to-r from-black/40 via-transparent to-black/30"></div>
-          <div className="relative z-10 text-center px-4">
-            <span className="text-xs sm:text-sm font-medium text-emerald-300 tracking-wider uppercase block mb-1">
-              Commercial Kitchen &amp; Food Preparation Equipment
+          <div
+            className="absolute inset-0"
+            style={{ background: banner.bgOverlay }}
+          ></div>
+          <div className="relative z-10 text-center px-4 max-w-4xl mx-auto">
+            <span
+              className={`text-xs sm:text-sm font-semibold tracking-widest uppercase block mb-1.5 ${banner.eyebrowClass}`}
+            >
+              {banner.eyebrow}
             </span>
-            <h1 className="text-2xl sm:text-4xl md:text-5xl font-black text-white tracking-wide uppercase drop-shadow-md">
-              ENGINEERED FOR PERFECTION <br className="hidden sm:inline" />
-              <span className="text-lime-400">BUILT TO LAST</span>
+            <h1 className="text-2xl sm:text-4xl md:text-[42px] font-black text-white tracking-wide uppercase leading-tight drop-shadow-md">
+              {banner.title} <br className="hidden sm:inline" />
+              <span className={banner.accentClass}>{banner.highlight}</span>
             </h1>
           </div>
         </div>
@@ -144,7 +152,7 @@ export default function ProductDetailPage({ params }) {
                     href={brandHref}
                     className="text-gray-600 hover:text-[#04940B] hover:underline font-medium transition"
                   >
-                    {product.brand}
+                    {formatBrandName(product.brand)}
                   </Link>
                 </>
               )}

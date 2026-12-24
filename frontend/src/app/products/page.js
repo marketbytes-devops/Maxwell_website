@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCart } from "@/context/CartContext";
+import { formatBrandName } from "@/lib/brandUtils";
 
 const PRODUCTS_PER_PAGE = 10;
 
@@ -675,7 +676,8 @@ function ProductsCatalogContent() {
   // Selected brand name display
   const activeBrandName = useMemo(() => {
     if (selectedBrandId === null) return "All Brands";
-    return brands.find((b) => b.id === selectedBrandId)?.name || "Brand";
+    const found = brands.find((b) => b.id === selectedBrandId)?.name;
+    return formatBrandName(found) || "Brand";
   }, [selectedBrandId, brands]);
 
   return (
@@ -798,14 +800,14 @@ function ProductsCatalogContent() {
                       className="w-full p-3 flex items-center justify-between text-left group cursor-pointer transition-colors"
                     >
                       <span
-                        className={`text-[18px] capitalize transition-colors leading-[100%] font-medium ${
+                        className={`text-[18px] transition-colors leading-[100%] font-medium ${
                           isBrandSelected
                             ? "text-[#04940B] font-bold"
                             : "text-[#323334] group-hover:text-[#04940B]"
                         }`}
                         style={{ fontFamily: "'Roboto', sans-serif" }}
                       >
-                        {b.name}
+                        {formatBrandName(b.name)}
                       </span>
 
                       {/* Expand / Collapse Chevron */}
@@ -834,7 +836,7 @@ function ProductsCatalogContent() {
                       <div className="px-3 pb-3 pt-1 border-t border-gray-100">
                         {brandCategories.length === 0 ? (
                           <p className="text-xs text-gray-400 italic py-2">
-                            No categories added under {b.name} yet.
+                            No categories added under {formatBrandName(b.name)} yet.
                           </p>
                         ) : (
                           <ul className="space-y-1.5 mt-1">
@@ -992,7 +994,7 @@ function ProductsCatalogContent() {
                                     <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                                       {p.brand && (
                                         <span className="text-[10px] font-medium text-gray-500 bg-gray-100 px-1.5 py-0.2 rounded">
-                                          {p.brand}
+                                          {formatBrandName(p.brand)}
                                         </span>
                                       )}
                                       {p.category_name && (
@@ -1183,7 +1185,7 @@ function ProductsCatalogContent() {
                         </h3>
                         {product.brand && (
                           <span className="text-xs text-gray-400 font-medium uppercase tracking-wider block mt-1">
-                            {product.brand}
+                            {formatBrandName(product.brand)}
                           </span>
                         )}
                       </Link>
